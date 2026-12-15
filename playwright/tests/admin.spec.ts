@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test"
-import { signedInAs } from "../helpers"
+import { emailTo, signedInAs, signedOut } from "../helpers"
 
 test.describe("as a member", () => {
   test.use(signedInAs("member"))
@@ -28,6 +28,46 @@ test.describe("as an admin", () => {
     await leaver.goto("/")
     await expect(leaver).toHaveURL(/\/login/)
     await leaver.close()
+  })
+
+  test("invite people, who can then join in one tap", async ({ page, browser }) => {
+    const email = `ivy-${Date.now()}@example.com`
+    page.on("dialog", (dialog) => dialog.accept())
+    await page.goto("/admin")
+    await page.getByRole("link", { name: "Invite people" }).click()
+    const people = page.getByLabel("People")
+    const send = page.getByRole("button", { name: "Send invites" })
+
+    await people.fill(`Ivy Invited, ${email}\nNo Address`)
+    await send.click()
+    await expect(page.getByText('"No Address" needs an email address.')).toBeVisible()
+
+    await page.getByLabel("Message").fill("Come & see <our> photos")
+    await people.fill(`Ivy Invited, ${email}\nMia Member, member@example.com`)
+    await send.click()
+    await expect(page.getByText("member@example.com has already joined.")).toBeVisible()
+    await expect(page.getByRole("listitem").filter({ hasText: email })).toBeVisible()
+    await expect(people).toHaveValue("")
+
+    const invite = await emailTo(email, "Hi Ivy Invited")
+    expect(invite).toContain("Come &amp; see &lt;our&gt; photos")
+    const link = invite.match(/See the photos: (\S+)/)![1]
+    const row = page.locator("div.grid", { hasText: email })
+    await page.goto("/admin")
+    await expect(row.getByText("Not joined")).toBeVisible()
+
+    const ivy = await browser.newPage(signedOut)
+    await ivy.goto(link)
+    await expect(ivy.getByRole("link", { name: "Beach day" })).toBeVisible()
+    await ivy.close()
+    await page.reload()
+    await expect(row.getByText("Approved")).toBeVisible()
+
+    const someoneElse = await browser.newPage(signedOut)
+    await someoneElse.goto(link)
+    await someoneElse.goto("/")
+    await expect(someoneElse).toHaveURL(/\/login/)
+    await someoneElse.close()
   })
 
   test("a reported photo is hidden until an admin restores it", async ({ page, browser }) => {

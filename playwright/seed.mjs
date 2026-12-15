@@ -10,7 +10,7 @@ export async function seed(pg, files) {
 
   for (const [id, name, role] of [["admin", "Alex Admin", "ADMIN"], ["member", "Mia Member", "USER"], ["leaver", "Lee Leaver", "USER"]]) {
     await sql(
-      `INSERT INTO "User"(id, name, email, role, approved) VALUES ($1, $2, $3, $4::"Role", true)`,
+      `INSERT INTO "User"(id, name, email, role, approved, "emailVerified") VALUES ($1, $2, $3, $4::"Role", true, now())`,
       [id, name, `${id}@example.com`, role]
     )
     // The session token is the user's id: see signedInAs() in helpers.ts

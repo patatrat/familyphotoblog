@@ -80,6 +80,61 @@ export async function sendNewEventEmails(
   }
 }
 
+/** Returns the addresses that couldn't be sent to. */
+export async function sendInviteEmails(
+  recipients: { email: string; name: string; link: string }[],
+  message: string,
+  daysValid: number
+): Promise<string[]> {
+  const pool = nodemailer.createTransport({ ...smtpOptions, pool: true, maxConnections: 3 })
+  const paragraphs = message.split(/\n\s*\n/).map((p) => escHtml(p.trim()).replace(/\n/g, "<br>"))
+
+  const results = await Promise.allSettled(
+    recipients.map((r) =>
+      pool.sendMail({
+        from: process.env.EMAIL_FROM,
+        to: r.email,
+        subject: "You're invited to Radomski Photos",
+        text: [
+          `Hi ${r.name},`,
+          message,
+          `See the photos: ${r.link}`,
+          `This link is just for you, and works once within ${daysValid} days. After that, go to ${APP_URL} and enter this email address to log in.`,
+          `How it all works, including putting it on your phone: ${APP_URL}/help`,
+        ].join("\n\n"),
+        html: `
+<!DOCTYPE html>
+<html>
+<body style="font-family: Arial, sans-serif; color: #18181b; max-width: 480px; margin: 0 auto; padding: 24px;">
+  <p style="font-size: 15px;">Hi ${escHtml(r.name)},</p>
+  ${paragraphs.map((p) => `<p style="font-size: 15px;">${p}</p>`).join("\n  ")}
+  <p style="margin: 28px 0;">
+    <a href="${escHtml(r.link)}" style="background: #18181b; color: #fff; padding: 10px 20px; border-radius: 8px; text-decoration: none; font-size: 14px; font-weight: 600;">
+      See the photos →
+    </a>
+  </p>
+  <p style="font-size: 14px; color: #52525b;">
+    This button is just for you, and works once within ${daysValid} days. After that, go to
+    <a href="${APP_URL}" style="color: #52525b;">${APP_URL.replace(/^https?:\/\//, "")}</a>
+    and enter this email address to log in.
+  </p>
+  <p style="font-size: 14px;">
+    <a href="${APP_URL}/help" style="color: #52525b;">How it all works, including putting it on your phone</a>
+  </p>
+</body>
+</html>`,
+      })
+    )
+  )
+  pool.close()
+
+  return results.flatMap((result, i) => {
+    if (result.status === "fulfilled") return []
+    console.error("[email] Failed to send invite:", result.reason)
+    return [recipients[i].email]
+  })
+}
+
 export async function sendApprovedEmail(recipient: { email: string; name: string }): Promise<void> {
   try {
     await transport.sendMail({

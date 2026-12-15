@@ -8,7 +8,7 @@ const ADMIN_ONLY = [
   "approveEventAction", "rejectEventAction", "approvePhotoAction", "rejectPhotoAction",
   "publishEventAction", "unpublishEventAction", "deleteEventAction", "deletePhotoAction",
   "reorderPhotosAction", "setFeaturedPhotoAction", "updatePhotoCaptionAction",
-  "resolveRemovalAction", "deleteCommentAction", "updateSettingsAction",
+  "resolveRemovalAction", "deleteCommentAction", "updateSettingsAction", "inviteUsersAction",
 ]
 const APPROVED_ONLY = [
   "createEventAction", "updateEventAction", "addEventTagAction", "addCommentAction",
@@ -33,7 +33,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("next/server", async (original) => ({ ...(await original<object>()), after: vi.fn() }))
 vi.mock("@vercel/blob", () => ({ get: vi.fn(), put: vi.fn(), del: vi.fn() }))
 vi.mock("@/lib/email", () => ({
-  sendApprovedEmail: vi.fn(), sendMentionEmail: vi.fn(), sendNewEventEmails: vi.fn(),
+  sendApprovedEmail: vi.fn(), sendInviteEmails: vi.fn(), sendMentionEmail: vi.fn(), sendNewEventEmails: vi.fn(),
 }))
 // Records every database call and answers from state.rows
 vi.mock("@/lib/db", () => ({
