@@ -283,15 +283,17 @@ Priority scale:
 | IN9 | ✓ Scheduled DB backup to AWS S3 (Standard-IA) | P3 | pg_dump --format=custom → S3; daily via GitHub Actions; row counts verified before upload |
 | IN10 | ✓ Scheduled Vercel Blob export/backup | P3 | Incremental sync to S3; scripts/backup-blobs.mjs |
 | IN11 | Open-source portability — storage, email, auth configurable via env vars | P4 | |
-| IN14 | ✓ Restore from backup | P3 | Database restore tested December 2026; blob restore not yet tested. Documented in README; pg_restore for DB, re-put for blobs |
+| IN14 | ✓ Restore from backup | P3 | Both tested December 2026; steps in README. `pg_restore` for the DB, `scripts/restore-blobs.mjs` for photo files |
 | IN15 | ✓ Backup monitoring via Healthchecks.io | P1 | Alerts if a backup fails or never runs |
 | IN16 | ✓ Run functions in the same region as the database | P2 | `syd1` in `vercel.json` |
 | IN17 | ✓ Access rule tests for server actions, photo proxy and upload | P2 | `src/test/access.test.ts`; page-level checks not covered |
-| IN18 | Script and test for restoring photo files | P2 | Backups exist in S3 but there is no restore script. DB photo URLs may need rewriting if the Blob store changes |
+| IN18 | ✓ Script and test for restoring photo files | P2 | `scripts/restore-blobs.mjs`; test with `gh workflow run "Photo Restore Test"` |
 | IN19 | Confirm old DB dumps expire in S3 | P3 | Dumps contain personal data and login sessions. Needs an S3 lifecycle rule if there isn't one |
 | IN20 | Separate database for previews | P3 | Previews write to production data. A Neon branch would allow testing publishing and migrations safely |
 | IN21 | Run Playwright in CI | P3 | Local only today, so it is easy to skip. Depends on a test database (see IN20) |
 | IN22 | Remove leftover config | P4 | `env:staging` script, and the `@hono/node-server` override (no longer installed) |
+| IN23 | Remove deleted photos from the S3 backup after a set time | P3 | The sync only adds files, so photos people asked to remove stay in S3 |
+| IN24 | Convert existing photos to WebP | P4 | Photos uploaded before the WebP change are still JPEG. `scripts/convert-to-webp.mjs` deletes the old files, so run its `--dry-run` and test it first |
 
 ---
 
@@ -484,7 +486,7 @@ Last reviewed 15 December 2026. Site is live and healthy. The original P1 and P2
 
 ### Remaining work
 In suggested order:
-1. **Backups:** IN18 (restore photo files), IN19 (expire old dumps)
+1. **Backups:** IN19 (expire old dumps), IN23 (expire deleted photos)
 2. **Phone usability:** PH19 (touch reordering), UI7 (UI/UX review)
 3. **Safer testing:** IN20 (preview database), then IN21 (Playwright in CI)
 4. **Remaining P3 features:** A11 (moderator role), PH11 (download photo), E20 (email only on first publish)
@@ -493,7 +495,7 @@ In suggested order:
 Routine upkeep, every 2 to 3 months:
 - Merge dependency updates and run `npm audit`. Dependabot opens security PRs individually, so one `npm update` PR is usually quicker
 - Check whether any of the dependency overrides above can be removed. After a nodemailer update, log in by email on the preview before merging
-- Confirm Healthchecks.io shows recent backups, and test-restore a dump about once a year
+- Confirm Healthchecks.io shows recent backups, and about once a year test-restore a dump and run the Photo Restore Test workflow
 
 ### Recently completed
 
@@ -502,13 +504,14 @@ Routine upkeep, every 2 to 3 months:
 - Backups: the DB backup had been uploading empty files and reporting success, because of a misnamed secret and a hidden `pg_dump` failure. Now verified, monitored, and test-restored (#59, #64, #71)
 - Security: session token no longer exposed to browser JS; blob proxy enforces visibility; magic link sends capped; mentions only reach approved users; event text length limits (#60). Revoked admins lose access (#70)
 - Dependencies: 42 flagged packages (5 critical) down to 0; Vite CVE-2026-140097 patched (#59, #61, #74); GitHub Actions updated (#44)
+- Photo file restore script, tested against the real backup
 - Performance: functions moved to Sydney (#62); home page and archive covers and counts done in SQL, `src/lib/event-cards.ts` (#67); queries per request cut from 21 to 16 on the home page, 26 to 17 on event pages and 6 to 4 per photo (#68)
 - Reliability: notifications and emails finish via `after()` (#63); large photo uploads (#66); deletes are all-or-nothing, `src/lib/delete-content.ts`, and simultaneous duplicate uploads are handled (#69)
 - Tests: 5 to 150 unit tests, including who can call every server action (#70)
 
 **Earlier**
 - Security review pass ✓ — SE10/SE11/SE12 (see Security table); `deleteUserAction` no longer FK-errors on users with content (blocks with admin banner, cleans up comments/reactions otherwise); caption/reason/name length caps; reaction emoji list shared via `src/lib/emojis.ts`
-- Bandwidth/perf ✓ — All photos now WebP (thumb q=80, mid q=82); originals no longer stored; immutable 1-year cache on blob proxy responses; lazy loading; one-shot migration script (`scripts/convert-to-webp.mjs`) re-encoded existing JPEG/PNG photos
+- Bandwidth/perf ✓ — New photos are WebP (thumb q=80, mid q=82); originals no longer stored; immutable 1-year cache on blob proxy responses; lazy loading; one-shot migration script (`scripts/convert-to-webp.mjs`) for existing photos, which has not been run on production (IN24)
 - PH12/E17/E15/CR9 ✓ — Photo captions (inline per-photo input in edit form, blur-to-save); creators can view/edit PENDING events (inline form with amber notice); any user can add tags to PUBLISHED events; profanity filter on comments (blocklist regex, returns error)
 - CR6/CR7/CR8/CR12 ✓ — @mentions in comments (autocomplete, @[Name](userId) storage, highlighted render); MENTION + REACTION + NEW_EVENT in-app notifications (bell icon in nav with unread badge + dropdown); mention emails; emailMentions opt-out in /account
 - E14 ✓ — Drag-and-drop photo reorder in event edit page
