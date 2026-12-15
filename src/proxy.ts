@@ -38,7 +38,8 @@ function applySecurityHeaders(response: NextResponse): NextResponse {
 
 // Next.js 16: middleware.ts is renamed to proxy.ts, function renamed to proxy
 export const proxy = auth(function proxy(req: NextRequest & { auth: unknown }) {
-  const isAuthenticated = !!(req as { auth?: unknown }).auth
+  // Check for a user, not just a truthy auth object: Auth.js can populate it with an error
+  const isAuthenticated = !!(req.auth as { user?: unknown } | null)?.user
   const path = req.nextUrl.pathname
   const isPublic = publicPaths.some((p) => path.startsWith(p))
 

@@ -9,6 +9,9 @@ import { getSettings } from "@/lib/settings"
 import { setEventTags, toSlug } from "@/lib/tags"
 import { sendNewEventEmails } from "@/lib/email"
 
+const MAX_TITLE_LENGTH = 200
+const MAX_DESCRIPTION_LENGTH = 5000
+
 export type EventFormState = { error?: string } | undefined
 
 export async function createEventAction(
@@ -28,6 +31,12 @@ export async function createEventAction(
   const description = (formData.get("description") as string)?.trim() || null
 
   if (!title) return { error: "Title is required." }
+  if (title.length > MAX_TITLE_LENGTH) {
+    return { error: `Title too long (max ${MAX_TITLE_LENGTH} characters).` }
+  }
+  if (description && description.length > MAX_DESCRIPTION_LENGTH) {
+    return { error: `Description too long (max ${MAX_DESCRIPTION_LENGTH} characters).` }
+  }
   if (!dateStr) return { error: "Date is required." }
 
   const date = new Date(dateStr)
@@ -63,6 +72,12 @@ export async function updateEventAction(
   const description = (formData.get("description") as string)?.trim() || null
 
   if (!title) return { error: "Title is required." }
+  if (title.length > MAX_TITLE_LENGTH) {
+    return { error: `Title too long (max ${MAX_TITLE_LENGTH} characters).` }
+  }
+  if (description && description.length > MAX_DESCRIPTION_LENGTH) {
+    return { error: `Description too long (max ${MAX_DESCRIPTION_LENGTH} characters).` }
+  }
   if (!dateStr) return { error: "Date is required." }
 
   const date = new Date(dateStr)

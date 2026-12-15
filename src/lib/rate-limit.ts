@@ -54,3 +54,21 @@ export async function checkRateLimit(
 
   return { limited: false }
 }
+
+/**
+ * Caps magic link emails per address, however the send was triggered.
+ * Counted separately from checkRateLimit so a form login isn't counted twice.
+ * Records first, then counts, so concurrent requests can't all slip under the limit.
+ */
+export async function allowMagicLinkSend(email: string): Promise<boolean> {
+  const identifier = `send:${email}`
+  const { id } = await db.magicLinkRequest.create({ data: { identifier } })
+  const count = await db.magicLinkRequest.count({
+    where: { identifier, createdAt: { gte: new Date(Date.now() - WINDOW_MS) } },
+  })
+  if (count <= MAX_EMAIL_ATTEMPTS) return true
+
+  // Don't let blocked attempts extend the lockout
+  await db.magicLinkRequest.deleteMany({ where: { id } })
+  return false
+}
