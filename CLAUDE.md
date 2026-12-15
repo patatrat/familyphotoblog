@@ -103,10 +103,10 @@ Priority scale:
 | A8 | ✓ Allow new signups toggle (on/off) | P2 | Admin setting; default on |
 | A9 | ✓ New users require approval toggle (on/off) | P2 | Admin setting; default on |
 | A10 | ✓ Approve new user | P2 | Admin panel action |
-| A11 | Moderator role — can approve photos, events, handle removal requests | P3 | |
+| A11 | Moderator role — can approve photos, events, handle removal requests | P3 | The role can be assigned today but grants nothing extra |
 | A12 | Assign moderator role | P3 | Admin only |
 | A13 | Invite user via email, including a welcome email text that can be edited before send, and bulk invites | P4 | Admin sends invite link directly |
-| A14 | Remove user's ability to comment | P4 | Soft mute |
+| A14 | Remove user's ability to comment | P4 | Soft mute. `User.canComment` exists but nothing checks it |
 
 ---
 
@@ -132,6 +132,8 @@ Priority scale:
 | E16 | Restrict event visibility to specific users or groups | P4 | |
 | E17 | ✓ Edit event details (title, date, description) by creator after submission | P4 | Creators can edit PENDING events via inline form on event page |
 | E18 | ✓ Unpublish / Delete events | P2 | Admin only; delete cascades photos+blobs |
+| E19 | Bug: creators can't open their own pending event | P2 | Home page card has `pointer-events-none`, so the E17 edit form can't be reached from it |
+| E20 | Only email everyone the first time an event is published | P3 | Unpublishing then republishing sends the emails again |
 
 ---
 
@@ -156,6 +158,10 @@ Priority scale:
 | PH15 | Toggle: allow users to upload photos (on/off) | P4 | Admin setting |
 | PH16 | Extract location from EXIF before stripping (optional, user opt-in) | P5 | |
 | PH17 | Tag photos | P4 | |
+| PH18 | ✓ Upload photos over Vercel's 4.5 MB limit | P2 | Shrunk in the browser first; errors now show the reason |
+| PH19 | Photo reordering that works on phones | P3 | Uses HTML drag events only, with no touch handling |
+| PH20 | HEIC over 4 MB outside Safari | P4 | Other browsers can't decode HEIC, so users are asked for a JPEG |
+| PH21 | Limit repeat removal requests | P4 | Any user can hide a photo again after an admin restores it |
 
 ---
 
@@ -176,6 +182,7 @@ Priority scale:
 | CR11 | Email notification to submitter when their event is approved or rejected | P4 | |
 | CR12 | ✓ In app notifications, displaying reactions, tags, comment mentions | P4 | Bell icon in nav; NEW_EVENT, MENTION, REACTION; mark-all-read |
 | CR13 | Report comment | P4 | |
+| CR14 | Bug: notification and email links don't open the photo | P2 | Links end in `#photo-<id>` but nothing handles it, so they only open the event |
 
 ---
 
@@ -216,6 +223,8 @@ Priority scale:
 | TG3 | ✓ Users suggest tags on others' events | P4 | |
 | TG4 | Tag photos | P4 | |
 | TG5 | Tag people (users) in photos | P4 | |
+| TG6 | Bug: tag slugs drop non-English characters | P2 | "Māori" becomes `m-ori`; emoji or symbol-only tags all get an empty slug and merge into one tag (`toSlug` in `src/lib/tags.ts`) |
+| TG7 | Remove a tag from the event page; cap tags per event | P4 | Users can add tags but only admins can remove them, via the edit form |
 
 ---
 
@@ -275,6 +284,14 @@ Priority scale:
 | IN10 | ✓ Scheduled Vercel Blob export/backup | P3 | Incremental sync to S3; scripts/backup-blobs.mjs |
 | IN11 | Open-source portability — storage, email, auth configurable via env vars | P4 | |
 | IN14 | ✓ Restore from backup | P3 | Database restore tested December 2026; blob restore not yet tested. Documented in README; pg_restore for DB, re-put for blobs |
+| IN15 | ✓ Backup monitoring via Healthchecks.io | P1 | Alerts if a backup fails or never runs |
+| IN16 | ✓ Run functions in the same region as the database | P2 | `syd1` in `vercel.json` |
+| IN17 | ✓ Access rule tests for server actions, photo proxy and upload | P2 | `src/test/access.test.ts`; page-level checks not covered |
+| IN18 | Script and test for restoring photo files | P2 | Backups exist in S3 but there is no restore script. DB photo URLs may need rewriting if the Blob store changes |
+| IN19 | Confirm old DB dumps expire in S3 | P3 | Dumps contain personal data and login sessions. Needs an S3 lifecycle rule if there isn't one |
+| IN20 | Separate database for previews | P3 | Previews write to production data. A Neon branch would allow testing publishing and migrations safely |
+| IN21 | Run Playwright in CI | P3 | Local only today, so it is easy to skip. Depends on a test database (see IN20) |
+| IN22 | Remove leftover config | P4 | `env:staging` script, and the `@hono/node-server` override (no longer installed) |
 
 ---
 
@@ -446,7 +463,7 @@ model SiteSettings {
 
 ## Current Status
 
-All P1, P2, and P3 features complete. Several P4 features also done. Site is live.
+Last reviewed 15 December 2026. Site is live and healthy. The original P1 and P2 features are complete, as are most P3. The December review found some new P2 items, listed under Remaining work.
 
 ### Infrastructure notes
 - Backups: GitHub disables scheduled workflows after 60 days without repo activity (this stopped backups from 19 October to 15 December 2026). Healthchecks.io now emails if a backup fails or doesn't run; re-enable with `gh workflow enable "Daily Backup"`
@@ -466,11 +483,30 @@ All P1, P2, and P3 features complete. Several P4 features also done. Site is liv
 - `effect` — via `@prisma/config` (Prisma CLI/build tooling). Needs an upstream release.
 
 ### Remaining work
-- UI7 — UI/UX review with specialised agent skill (P3)
-- P4 features (see backlog tables above)
+In suggested order:
+1. **Bugs:** CR14 (notification links), E19 (pending events can't be opened), TG6 (tag slugs)
+2. **Backups:** IN18 (restore photo files), IN19 (expire old dumps)
+3. **Phone usability:** PH19 (touch reordering), UI7 (UI/UX review)
+4. **Safer testing:** IN20 (preview database), then IN21 (Playwright in CI)
+5. **Remaining P3 features:** A11 (moderator role), PH11 (download photo), E20 (email only on first publish)
+6. P4 features, in the backlog tables above
+
+Routine upkeep, every 2 to 3 months:
+- Merge dependency updates and run `npm audit`. Dependabot opens security PRs individually, so one `npm update` PR is usually quicker
+- Check whether `@auth/core` supports a newer nodemailer; until then, close Dependabot's nodemailer major bumps
+- Confirm Healthchecks.io shows recent backups, and test-restore a dump about once a year
 
 ### Recently completed
-- December 2026 review ✓ — Security (SE13–SE16), backups repaired and monitored, functions moved to Sydney, dependency updates, large photo uploads, notification emails no longer lost, home page/archive covers and counts done in SQL (`src/lib/event-cards.ts`), fewer repeated session lookups, deletes all-or-nothing (`src/lib/delete-content.ts`), access rule tests
+
+**December 2026 review (PRs #59–#71)**
+- Backups: the DB backup had been uploading empty files and reporting success, because of a misnamed secret and a hidden `pg_dump` failure. Now verified, monitored, and test-restored (#59, #64, #71)
+- Security: session token no longer exposed to browser JS; blob proxy enforces visibility; magic link sends capped; mentions only reach approved users; event text length limits (#60). Revoked admins lose access (#70)
+- Dependencies: 42 flagged packages (5 critical) down to 11 (0 critical); Vite CVE-2026-140097 patched (#59, #61); GitHub Actions updated (#44)
+- Performance: functions moved to Sydney (#62); home page and archive covers and counts done in SQL, `src/lib/event-cards.ts` (#67); queries per request cut from 21 to 16 on the home page, 26 to 17 on event pages and 6 to 4 per photo (#68)
+- Reliability: notifications and emails finish via `after()` (#63); large photo uploads (#66); deletes are all-or-nothing, `src/lib/delete-content.ts`, and simultaneous duplicate uploads are handled (#69)
+- Tests: 5 to 150 unit tests, including who can call every server action (#70)
+
+**Earlier**
 - Security review pass ✓ — SE10/SE11/SE12 (see Security table); `deleteUserAction` no longer FK-errors on users with content (blocks with admin banner, cleans up comments/reactions otherwise); caption/reason/name length caps; reaction emoji list shared via `src/lib/emojis.ts`
 - Bandwidth/perf ✓ — All photos now WebP (thumb q=80, mid q=82); originals no longer stored; immutable 1-year cache on blob proxy responses; lazy loading; one-shot migration script (`scripts/convert-to-webp.mjs`) re-encoded existing JPEG/PNG photos
 - PH12/E17/E15/CR9 ✓ — Photo captions (inline per-photo input in edit form, blur-to-save); creators can view/edit PENDING events (inline form with amber notice); any user can add tags to PUBLISHED events; profanity filter on comments (blocklist regex, returns error)
