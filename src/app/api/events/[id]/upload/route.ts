@@ -25,10 +25,10 @@ export async function POST(
     if (!user?.id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
-    const isAdmin = user.role === "ADMIN"
-    if (!isAdmin && !user.approved) {
+    if (!user.approved) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
+    const isAdmin = user.role === "ADMIN"
 
     const { getSettings } = await import("@/lib/settings")
     if (!isAdmin) {
