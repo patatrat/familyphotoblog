@@ -3,8 +3,8 @@
 import { revalidatePath } from "next/cache"
 import { redirect } from "next/navigation"
 import { after } from "next/server"
-import { del } from "@vercel/blob"
 import { db } from "@/lib/db"
+import { deleteEvent, deletePhotos } from "@/lib/delete-content"
 import { requireApproved, requireAdmin } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { setEventTags, toSlug } from "@/lib/tags"
@@ -171,28 +171,7 @@ export async function publishEventAction(eventId: string): Promise<void> {
 export async function deletePhotoAction(photoId: string, eventId: string): Promise<void> {
   await requireAdmin()
 
-  const photo = await db.photo.findUnique({
-    where: { id: photoId },
-    select: { blobUrl: true, thumbnailUrl: true, midSizeUrl: true },
-  })
-
-  await db.reaction.deleteMany({ where: { photoId } })
-  await db.comment.deleteMany({ where: { photoId } })
-  await db.removalRequest.deleteMany({ where: { photoId } })
-  await db.photo.delete({ where: { id: photoId } })
-
-  if (photo) {
-    const blobsToDelete = [photo.blobUrl, photo.thumbnailUrl, photo.midSizeUrl].filter(
-      (url): url is string => url !== null
-    )
-    if (blobsToDelete.length > 0) {
-      try {
-        await del(blobsToDelete)
-      } catch (err) {
-        console.error("[deletePhoto] blob deletion failed:", err)
-      }
-    }
-  }
+  await deletePhotos([photoId])
 
   revalidatePath(`/events/${eventId}/edit`)
   revalidatePath(`/events/${eventId}`)
@@ -214,35 +193,7 @@ export async function unpublishEventAction(eventId: string): Promise<void> {
 export async function deleteEventAction(eventId: string): Promise<void> {
   await requireAdmin()
 
-  const photos = await db.photo.findMany({
-    where: { eventId },
-    select: { id: true, blobUrl: true, thumbnailUrl: true, midSizeUrl: true },
-  })
-
-  const photoIds = photos.map((p) => p.id)
-
-  // Delete child records in dependency order before removing photos and event
-  if (photoIds.length > 0) {
-    await db.reaction.deleteMany({ where: { photoId: { in: photoIds } } })
-    await db.comment.deleteMany({ where: { photoId: { in: photoIds } } })
-    await db.removalRequest.deleteMany({ where: { photoId: { in: photoIds } } })
-    await db.photo.deleteMany({ where: { eventId } })
-  }
-
-  await db.eventTag.deleteMany({ where: { eventId } })
-  await db.event.delete({ where: { id: eventId } })
-
-  const blobsToDelete = photos
-    .flatMap((p) => [p.blobUrl, p.thumbnailUrl, p.midSizeUrl])
-    .filter((url): url is string => url !== null)
-
-  if (blobsToDelete.length > 0) {
-    try {
-      await del(blobsToDelete)
-    } catch (err) {
-      console.error("[deleteEvent] blob deletion failed:", err)
-    }
-  }
+  await deleteEvent(eventId)
 
   revalidatePath("/")
   redirect("/")
