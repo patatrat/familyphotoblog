@@ -476,11 +476,11 @@ Last reviewed 15 December 2026. Site is live and healthy. The original P1 and P2
 - Dependabot configured: monthly grouped npm + GitHub Actions updates; major version bumps ignored for nodemailer, typescript, eslint, @types/node.
 - `scripts/vercel-ignored-build-step.sh` skips Vercel preview builds for dependabot PRs (set as "Ignored Build Step" in Vercel project settings).
 
-### Known npm audit vulnerabilities (checked December 2026)
-11 packages flagged (all high, no critical), from three root causes:
-- `nodemailer ^8` — remaining advisories are only fixed in later majors, but `@auth/core` peer-depends on `^7.0.7 || ^8.0.5`. Upgrade once upstream allows it.
-- `zod` — pinned by `@vercel/cli-config`, via `@vercel/blob`. Needs an upstream release.
-- `effect` — via `@prisma/config` (Prisma CLI/build tooling). Needs an upstream release.
+### Dependency overrides (checked December 2026)
+`npm audit` reports 0 vulnerabilities. That relies on `overrides` in `package.json`, which force patched versions that upstream packages don't allow yet. Remove each one once upstream catches up:
+- `nodemailer` 10 for `next-auth` and `@auth/core`, which officially accept only 7 or 8. Safe here because `src/auth.ts` and `src/lib/email.ts` send every email themselves, so Auth.js's own nodemailer code never runs
+- `zod` for `@vercel/cli-config` (via `@vercel/blob`)
+- `effect` for `@prisma/config` (Prisma CLI). After changing it, check that `prisma migrate deploy` still runs: production builds depend on it
 
 ### Remaining work
 In suggested order:
@@ -493,7 +493,7 @@ In suggested order:
 
 Routine upkeep, every 2 to 3 months:
 - Merge dependency updates and run `npm audit`. Dependabot opens security PRs individually, so one `npm update` PR is usually quicker
-- Check whether `@auth/core` supports a newer nodemailer; until then, close Dependabot's nodemailer major bumps
+- Check whether any of the dependency overrides above can be removed. After a nodemailer update, log in by email on the preview before merging
 - Confirm Healthchecks.io shows recent backups, and test-restore a dump about once a year
 
 ### Recently completed

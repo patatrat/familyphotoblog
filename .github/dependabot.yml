@@ -10,7 +10,7 @@ updates:
         patterns:
           - "*"
     ignore:
-      # next-auth peer-depends on nodemailer ^7; ignore major bumps until next-auth supports v8
+      # package.json overrides next-auth's nodemailer limit, so test major bumps by hand (see CLAUDE.md)
       - dependency-name: "nodemailer"
         update-types: ["version-update:semver-major"]
       # Major version bumps for these tools break the build; pin to current major
