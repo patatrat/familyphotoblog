@@ -329,10 +329,11 @@ export function EventEditForm({ event }: { event: EventData }) {
             ) : (
               <>
                 <p className="text-zinc-500 dark:text-zinc-400 text-sm">
-                  Drop photos here or click to browse
+                  Add photos
+                  <span className="pointer-coarse:hidden">: drop them here or click to browse</span>
                 </p>
                 <p className="text-zinc-400 dark:text-zinc-500 text-xs mt-1">
-                  EXIF data (including GPS) stripped automatically
+                  Location data is removed automatically
                 </p>
               </>
             )}
@@ -371,7 +372,7 @@ export function EventEditForm({ event }: { event: EventData }) {
             <>
               <div className="flex items-center justify-between mb-2">
                 {photos.length > 1 && (
-                  <p className="text-xs text-zinc-400 dark:text-zinc-500">
+                  <p className="pointer-coarse:hidden text-xs text-zinc-400 dark:text-zinc-500">
                     Drag to reorder
                   </p>
                 )}
@@ -418,11 +419,11 @@ export function EventEditForm({ event }: { event: EventData }) {
                         )}
 
                         {/* Hover controls */}
-                        <div className="absolute inset-0 hidden group-hover:flex flex-col items-end justify-between p-1 bg-black/10">
+                        <div className="absolute inset-0 hidden group-hover:flex pointer-coarse:flex flex-col items-end justify-between p-1 bg-black/10 pointer-coarse:bg-transparent">
                           <button
                             type="button"
                             onClick={() => handleDelete(photo.id)}
-                            className="w-6 h-6 rounded-full bg-black/60 text-white text-xs flex items-center justify-center hover:bg-red-600 transition-colors"
+                            className="w-6 h-6 pointer-coarse:w-10 pointer-coarse:h-10 pointer-coarse:text-lg rounded-full bg-black/60 text-white text-xs flex items-center justify-center hover:bg-red-600 transition-colors"
                             aria-label="Delete photo"
                           >
                             ×
@@ -431,7 +432,7 @@ export function EventEditForm({ event }: { event: EventData }) {
                             <button
                               type="button"
                               onClick={() => handleSetFeatured(photo.id)}
-                              className="text-xs bg-black/60 text-white px-1.5 py-0.5 rounded hover:bg-amber-500 transition-colors"
+                              className="text-xs bg-black/60 text-white px-1.5 py-0.5 pointer-coarse:px-3 pointer-coarse:py-2.5 rounded hover:bg-amber-500 transition-colors"
                             >
                               Set cover
                             </button>

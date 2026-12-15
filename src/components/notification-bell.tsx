@@ -98,11 +98,11 @@ export function NotificationBell({ initialUnread }: { initialUnread: number }) {
       <button
         onClick={handleOpen}
         aria-label="Notifications"
-        className="relative p-1.5 rounded-lg text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-50 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+        className="relative p-3 md:p-1.5 rounded-lg text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-50 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
       >
         <NotificationIcon />
         {unread > 0 && (
-          <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 flex items-center justify-center rounded-full bg-red-500 text-white text-[10px] font-bold px-0.5">
+          <span className="absolute top-1 right-1 md:-top-0.5 md:-right-0.5 min-w-[16px] h-4 flex items-center justify-center rounded-full bg-red-500 text-white text-[10px] font-bold px-0.5">
             {unread > 9 ? "9+" : unread}
           </span>
         )}
@@ -116,14 +116,14 @@ export function NotificationBell({ initialUnread }: { initialUnread: number }) {
             onClick={() => setOpen(false)}
           />
           {/* Dropdown */}
-          <div className="absolute right-0 mt-2 w-80 z-50 bg-white dark:bg-zinc-900 rounded-xl shadow-lg border border-zinc-200 dark:border-zinc-800 overflow-hidden">
+          <div className="absolute right-0 mt-2 w-80 max-sm:fixed max-sm:inset-x-4 max-sm:top-14 max-sm:w-auto z-50 bg-white dark:bg-zinc-900 rounded-xl shadow-lg border border-zinc-200 dark:border-zinc-800 overflow-hidden">
             <div className="flex items-center justify-between px-4 py-3 border-b border-zinc-100 dark:border-zinc-800">
               <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">Notifications</span>
               {unread > 0 && (
                 <button
                   onClick={handleMarkAllRead}
                   disabled={isPending}
-                  className="text-xs text-zinc-500 dark:text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition-colors disabled:opacity-50"
+                  className="p-3 -m-3 text-xs text-zinc-500 dark:text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition-colors disabled:opacity-50"
                 >
                   Mark all read
                 </button>

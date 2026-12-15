@@ -13,8 +13,12 @@ import {
 import { resolveRemovalAction } from "@/app/actions/photos"
 import { getSettings } from "@/lib/settings"
 import { blobProxy } from "@/lib/blob-url"
+import { ActionButton } from "./action-button"
 import { RoleSelect } from "./role-select"
 import Link from "next/link"
+
+const userRow =
+  "grid-cols-[1fr_auto] sm:grid-cols-[1fr_1.5fr_8rem_5rem_10rem] gap-x-4 items-center px-4"
 
 export default async function AdminPage({
   searchParams,
@@ -108,18 +112,14 @@ export default async function AdminPage({
                         {new Date(user.createdAt).toLocaleDateString("en-NZ")}
                       </td>
                       <td className="px-4 py-3">
-                        <div className="flex items-center gap-3 justify-end">
+                        <div className="flex items-center justify-end -mr-3">
                           <form action={approveUserAction}>
                             <input type="hidden" name="userId" value={user.id} />
-                            <button type="submit" className="text-xs text-emerald-600 dark:text-emerald-400 hover:underline font-medium">
-                              Approve
-                            </button>
+                            <ActionButton tone="approve">Approve</ActionButton>
                           </form>
                           <form action={deleteUserAction}>
                             <input type="hidden" name="userId" value={user.id} />
-                            <button type="submit" className="text-xs text-red-500 hover:underline">
-                              Delete
-                            </button>
+                            <ActionButton tone="danger" confirm={`Delete ${user.name}'s account? This cannot be undone.`}>Delete</ActionButton>
                           </form>
                         </div>
                       </td>
@@ -155,16 +155,12 @@ export default async function AdminPage({
                         Submitted {new Date(event.createdAt).toLocaleDateString("en-NZ")}
                       </td>
                       <td className="px-4 py-3">
-                        <div className="flex items-center gap-3 justify-end">
+                        <div className="flex items-center justify-end -mr-3">
                           <form action={approveEventAction.bind(null, event.id)}>
-                            <button type="submit" className="text-xs text-emerald-600 dark:text-emerald-400 hover:underline font-medium">
-                              Approve
-                            </button>
+                            <ActionButton tone="approve">Approve</ActionButton>
                           </form>
                           <form action={rejectEventAction.bind(null, event.id)}>
-                            <button type="submit" className="text-xs text-red-500 hover:underline">
-                              Reject
-                            </button>
+                            <ActionButton tone="danger" confirm={`Reject "${event.title}"? It will be deleted.`}>Reject</ActionButton>
                           </form>
                         </div>
                       </td>
@@ -208,16 +204,12 @@ export default async function AdminPage({
                       {new Date(photo.createdAt).toLocaleDateString("en-NZ")}
                     </p>
                   </div>
-                  <div className="flex items-center gap-3 shrink-0">
+                  <div className="flex items-center shrink-0 -mr-3 max-sm:flex-col">
                     <form action={approvePhotoAction.bind(null, photo.id)}>
-                      <button type="submit" className="text-xs text-emerald-600 dark:text-emerald-400 hover:underline font-medium">
-                        Approve
-                      </button>
+                      <ActionButton tone="approve">Approve</ActionButton>
                     </form>
                     <form action={rejectPhotoAction.bind(null, photo.id)}>
-                      <button type="submit" className="text-xs text-red-500 hover:underline font-medium">
-                        Reject
-                      </button>
+                      <ActionButton tone="danger" confirm="Reject this photo? It will be deleted.">Reject</ActionButton>
                     </form>
                   </div>
                 </div>
@@ -257,16 +249,12 @@ export default async function AdminPage({
                       {new Date(r.createdAt).toLocaleDateString("en-NZ")}
                     </p>
                   </div>
-                  <div className="flex items-center gap-3 shrink-0">
+                  <div className="flex items-center shrink-0 -mr-3 max-sm:flex-col">
                     <form action={resolveRemovalAction.bind(null, r.id, "restore")}>
-                      <button type="submit" className="text-xs text-emerald-600 dark:text-emerald-400 hover:underline font-medium">
-                        Restore
-                      </button>
+                      <ActionButton tone="approve">Restore</ActionButton>
                     </form>
                     <form action={resolveRemovalAction.bind(null, r.id, "delete")}>
-                      <button type="submit" className="text-xs text-red-500 hover:underline font-medium">
-                        Delete
-                      </button>
+                      <ActionButton tone="danger" confirm="Delete this photo permanently? This cannot be undone.">Delete</ActionButton>
                     </form>
                   </div>
                 </div>
@@ -289,68 +277,63 @@ export default async function AdminPage({
             </Link>
           </div>
 
-          <div className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 overflow-hidden">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-zinc-100 dark:border-zinc-800 text-left">
-                  <th className="px-4 py-3 font-medium text-zinc-500 dark:text-zinc-400">Name</th>
-                  <th className="px-4 py-3 font-medium text-zinc-500 dark:text-zinc-400 hidden sm:table-cell">Email</th>
-                  <th className="px-4 py-3 font-medium text-zinc-500 dark:text-zinc-400">Role</th>
-                  <th className="px-4 py-3 font-medium text-zinc-500 dark:text-zinc-400">Status</th>
-                  <th className="px-4 py-3"></th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
-                {users.map((user) => (
-                  <tr key={user.id} className="group">
-                    <td className="px-4 py-3 text-zinc-900 dark:text-zinc-100">{user.name}</td>
-                    <td className="px-4 py-3 text-zinc-500 dark:text-zinc-400 hidden sm:table-cell">{user.email}</td>
-                    <td className="px-4 py-3">
-                      {user.id === session.user.id ? (
-                        <span className="text-zinc-500 dark:text-zinc-400">{user.role}</span>
-                      ) : (
-                        <RoleSelect userId={user.id} role={user.role} />
-                      )}
-                    </td>
-                    <td className="px-4 py-3">
+          {/* On a phone each user takes three lines: name and status, email, then role and actions */}
+          <div className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 divide-y divide-zinc-100 dark:divide-zinc-800 text-sm">
+            <div className={`${userRow} hidden sm:grid py-3 font-medium text-zinc-500 dark:text-zinc-400`}>
+              <span>Name</span>
+              <span>Email</span>
+              <span>Role</span>
+              <span>Status</span>
+            </div>
+            {users.map((user) => (
+              <div key={user.id} className={`${userRow} grid py-2`}>
+                <span className="min-w-0 break-words font-medium sm:font-normal text-zinc-900 dark:text-zinc-100">
+                  {user.name}
+                </span>
+                <span className="order-3 col-span-2 sm:order-none sm:col-span-1 min-w-0 truncate text-zinc-500 dark:text-zinc-400">
+                  {user.email}
+                </span>
+                <div className="order-4 sm:order-none">
+                  {user.id === session.user.id ? (
+                    <span className="text-zinc-500 dark:text-zinc-400">{user.role}</span>
+                  ) : (
+                    <RoleSelect userId={user.id} role={user.role} />
+                  )}
+                </div>
+                <span
+                  className={`order-2 text-right sm:order-none sm:text-left ${
+                    user.approved ? "text-emerald-600 dark:text-emerald-400" : "text-amber-500"
+                  }`}
+                >
+                  {user.approved ? "Approved" : "Pending"}
+                </span>
+                <div className="order-5 sm:order-none flex items-center justify-end -mr-3">
+                  {user.id !== session.user.id && (
+                    <>
                       {user.approved ? (
-                        <span className="text-emerald-600 dark:text-emerald-400">Approved</span>
+                        <form action={revokeUserAction}>
+                          <input type="hidden" name="userId" value={user.id} />
+                          <ActionButton tone="warn" confirm={`Revoke access for ${user.name}? They will be signed out.`}>
+                            Revoke
+                          </ActionButton>
+                        </form>
                       ) : (
-                        <span className="text-amber-500">Pending</span>
+                        <form action={approveUserAction}>
+                          <input type="hidden" name="userId" value={user.id} />
+                          <ActionButton tone="approve">Approve</ActionButton>
+                        </form>
                       )}
-                    </td>
-                    <td className="px-4 py-3">
-                      {user.id !== session.user.id && (
-                        <div className="flex items-center gap-3 justify-end">
-                          {!user.approved && (
-                            <form action={approveUserAction}>
-                              <input type="hidden" name="userId" value={user.id} />
-                              <button type="submit" className="text-xs text-emerald-600 dark:text-emerald-400 hover:underline">
-                                Approve
-                              </button>
-                            </form>
-                          )}
-                          {user.approved && (
-                            <form action={revokeUserAction}>
-                              <input type="hidden" name="userId" value={user.id} />
-                              <button type="submit" className="text-xs text-amber-500 hover:underline">
-                                Revoke
-                              </button>
-                            </form>
-                          )}
-                          <form action={deleteUserAction}>
-                            <input type="hidden" name="userId" value={user.id} />
-                            <button type="submit" className="text-xs text-red-500 hover:underline">
-                              Delete
-                            </button>
-                          </form>
-                        </div>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                      <form action={deleteUserAction}>
+                        <input type="hidden" name="userId" value={user.id} />
+                        <ActionButton tone="danger" confirm={`Delete ${user.name}'s account? This cannot be undone.`}>
+                          Delete
+                        </ActionButton>
+                      </form>
+                    </>
+                  )}
+                </div>
+              </div>
+            ))}
           </div>
         </section>
       </main>
