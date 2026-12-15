@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useRef, useState } from "react"
+import { buildUploadForm } from "@/lib/prepare-upload"
 
 const CONCURRENCY = 3
 const VIDEO_EXTS = new Set(["mov", "mp4", "avi", "mkv", "webm", "m4v", "m4p", "3gp"])
@@ -48,9 +49,16 @@ export function usePhotoUpload(
             setProgress((prev) => prev && { done: prev.done + 1, total: prev.total })
             continue
           }
+          let formData: FormData
           try {
-            const formData = new FormData()
-            formData.append("file", file)
+            formData = await buildUploadForm(file)
+          } catch (err) {
+            collected.push(`${file.name}: ${err instanceof Error ? err.message : "could not be read"}`)
+            setProgress((prev) => prev && { done: prev.done + 1, total: prev.total })
+            continue
+          }
+          if (controller.signal.aborted) break
+          try {
             const res = await fetch(`/api/events/${eventId}/upload`, {
               method: "POST",
               body: formData,

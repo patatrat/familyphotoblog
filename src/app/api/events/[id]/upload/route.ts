@@ -5,6 +5,7 @@ import sharp from "sharp"
 import exifr from "exifr"
 import { db } from "@/lib/db"
 import { auth } from "@/auth"
+import { parseExifDate, parseSha256 } from "@/lib/upload-metadata"
 
 // WASM HEIC decode + large file processing can be slow on cold starts
 export const maxDuration = 30
@@ -58,23 +59,28 @@ export async function POST(
 
     const buffer = Buffer.from(await file.arrayBuffer())
 
-    // Compute hash from original bytes before any conversion
-    const hash = createHash("sha256").update(buffer).digest("hex")
+    // Hash of the original bytes. Photos shrunk in the browser (see prepare-upload.ts)
+    // send the original's hash, so duplicates are still caught.
+    const hash =
+      parseSha256(formData.get("originalHash")) ??
+      createHash("sha256").update(buffer).digest("hex")
     const existing = await db.photo.findFirst({ where: { eventId, hash } })
     if (existing) {
       return NextResponse.json({ duplicate: true })
     }
 
     // Extract EXIF date before any conversion strips it
-    let takenAt: Date | null = null
-    try {
-      const exif = await exifr.parse(buffer, ["DateTimeOriginal", "CreateDate"])
-      const raw = exif?.DateTimeOriginal ?? exif?.CreateDate
-      if (raw instanceof Date && !isNaN(raw.getTime())) {
-        takenAt = raw
+    let takenAt: Date | null = parseExifDate(formData.get("originalTakenAt"))
+    if (!takenAt) {
+      try {
+        const exif = await exifr.parse(buffer, ["DateTimeOriginal", "CreateDate"])
+        const raw = exif?.DateTimeOriginal ?? exif?.CreateDate
+        if (raw instanceof Date && !isNaN(raw.getTime())) {
+          takenAt = raw
+        }
+      } catch {
+        // Non-critical — some images have no EXIF
       }
-    } catch {
-      // Non-critical — some images have no EXIF
     }
 
     // Vercel's sharp binary includes libheif but without the HEVC codec that Apple HEIC requires.
