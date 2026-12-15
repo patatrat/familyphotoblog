@@ -274,7 +274,7 @@ Priority scale:
 | IN9 | ✓ Scheduled DB backup to AWS S3 (Standard-IA) | P3 | pg_dump --format=custom → S3; daily via GitHub Actions; row counts verified before upload |
 | IN10 | ✓ Scheduled Vercel Blob export/backup | P3 | Incremental sync to S3; scripts/backup-blobs.mjs |
 | IN11 | Open-source portability — storage, email, auth configurable via env vars | P4 | |
-| IN14 | Restore from backup | P3 | Not yet test-restored. Documented in README; pg_restore for DB, re-put for blobs |
+| IN14 | ✓ Restore from backup | P3 | Database restore tested December 2026; blob restore not yet tested. Documented in README; pg_restore for DB, re-put for blobs |
 
 ---
 
