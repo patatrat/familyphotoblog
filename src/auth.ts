@@ -20,6 +20,9 @@ declare module "next-auth" {
 
 export const { handlers, signIn, signOut, auth } = NextAuth({
   adapter: PrismaAdapter(db),
+  // Counted from the last visit, so people who look in now and then stay logged in.
+  // The default is 30 days.
+  session: { maxAge: 365 * 24 * 60 * 60 },
   providers: [
     Nodemailer({
       server: {
