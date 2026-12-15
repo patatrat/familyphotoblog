@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import { sendWaitingEvents, track, trackOnRedirect } from "./analytics"
+import { nameEventInPayload, sendWaitingEvents, setEventName, track, trackOnRedirect } from "./analytics"
 
 const send = vi.fn()
 beforeEach(() => { send.mockReset(); window.umami = { track: send } })
@@ -32,4 +32,30 @@ it("counts a form only when it succeeds, and still redirects", async () => {
   const worked = trackOnRedirect(async (): Promise<undefined> => { throw redirect }, "event-create")
   await expect(worked(undefined, form)).rejects.toBe(redirect)
   expect(send.mock.calls).toEqual([["event-create", undefined]])
+})
+
+it("shows event titles instead of IDs, even when the page view comes first", async () => {
+  const early = nameEventInPayload("event", { url: "https://x.nz/events/id1?a=1", referrer: "/" })
+  setEventName("id1", "Gran's Birthday", 2023)
+  expect(await early).toEqual({
+    url: "https://x.nz/events/grans-birthday-2023?a=1",
+    referrer: "/",
+    title: "Gran's Birthday",
+  })
+
+  setEventName("id2", "Christmas 2024", 2024)
+  expect(await nameEventInPayload("event", { url: "/events/id2/edit", referrer: "/events/id1" })).toEqual({
+    url: "/events/christmas-2024/edit",
+    referrer: "/events/grans-birthday-2023",
+    title: "Christmas 2024",
+  })
+})
+
+it("leaves other pages alone, and still sends if the title never arrives", async () => {
+  expect(await nameEventInPayload("event", { url: "/events/new" })).toEqual({ url: "/events/new" })
+  vi.useFakeTimers()
+  const missing = nameEventInPayload("event", { url: "/events/gone" })
+  await vi.runAllTimersAsync()
+  vi.useRealTimers()
+  expect(await missing).toEqual({ url: "/events/gone" })
 })

@@ -1,6 +1,7 @@
 import { requireApproved } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { db } from "@/lib/db"
+import { EventName } from "@/components/analytics"
 import { Nav } from "@/components/nav"
 import { PhotoGrid } from "./photo-grid"
 import { PendingEventEditForm } from "./pending-event-edit-form"
@@ -77,6 +78,7 @@ export default async function EventPage({
 
   return (
     <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950">
+      <EventName id={id} title={event.title} date={event.date} />
       <Nav session={session} />
 
       <main className="max-w-5xl mx-auto px-4 py-10">
