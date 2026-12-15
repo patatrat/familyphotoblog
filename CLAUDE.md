@@ -157,7 +157,7 @@ Priority scale:
 | PH8 | ✓ Display who took the photo (uploader attribution) | P3 | Shown in lightbox |
 | PH9 | ✓ Users upload photos to existing events (pending approval) | P3 | |
 | PH10 | ✓ New user-submitted photos require approval before visible | P3 | |
-| PH11 | Download photo (requires auth) | P3 | Originals no longer stored — mid-size (1200px WebP) is the largest version available |
+| PH11 | ✓ Download photo | P3 | `src/lib/save-photo.ts`. JPEG, up to 1200px wide as originals aren't stored. iPhones get the share sheet, as downloads there go to Files instead of Photos |
 | PH12 | ✓ Add caption to photo on upload / edit | P3 | Inline per-photo caption input in admin edit form; blur-to-save |
 | PH13 | ✓ Duplicate photo detection | P3 | SHA-256 hash per event; skipped count shown in UI |
 | PH14 | Simple photo manipulation — rotate, crop, flip | P4 | |
@@ -481,7 +481,7 @@ Last reviewed 15 December 2026. Site is live and healthy. The original P1 and P2
 - The repo is public, so Actions logs are too: never print family data or counts in a workflow
 - Work that continues after a response (emails, notifications) must use Next's `after()`, or Vercel may freeze it partway
 - `prisma migrate deploy` runs as part of `npm run build` **only when `VERCEL_ENV=production`** (`scripts/migrate-deploy-production.mjs`) — preview and local builds never apply migrations
-- Analytics: self-hosted Umami, live site only. Custom events are listed in `src/lib/analytics.ts`. Send IDs, counts and fixed values, never names, tags or comment text. Event titles are the exception: they replace the ID in page addresses, so any new page under `/events/[id]` needs `<EventName>`
+- Analytics: self-hosted Umami, live site only. Custom events are listed in `src/lib/analytics.ts`. Send counts and fixed values, never names, tags or comment text. Event titles are the exception: they name photos ("Beach day 2025, photo 3") and replace the ID in page addresses, so any new page under `/events/[id]` needs `<EventName>`
 - `family-photos/` subfolder fully removed; repo root is the Next.js app
 - Dark mode: class-based via ThemeProvider + localStorage, anti-flash inline script, defaults to system preference
 - Browser tests: starting data is in `playwright/seed.mjs`. Tests that change things should create their own event
@@ -496,7 +496,7 @@ Last reviewed 15 December 2026. Site is live and healthy. The original P1 and P2
 
 ### Remaining work
 In suggested order:
-1. **Remaining P3 features:** A11 (moderator role), PH11 (download photo)
+1. **Remaining P3 features:** A11 (moderator role)
 2. P4 features, in the backlog tables above
 
 Routine upkeep, every 2 to 3 months:

@@ -1,8 +1,9 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
-import { track } from "@/lib/analytics"
+import { photoLabel, track } from "@/lib/analytics"
 import { blobProxy } from "@/lib/blob-url"
+import { savePhoto } from "@/lib/save-photo"
 import { usePinchZoom } from "@/hooks/use-pinch-zoom"
 import { requestRemovalAction } from "@/app/actions/photos"
 import {
@@ -42,11 +43,13 @@ type Photo = {
 }
 
 export function PhotoGrid({
+  event,
   photos: initial,
   currentUserId,
   isAdmin,
   users,
 }: {
+  event: { title: string; year: number }
   photos: Photo[]
   currentUserId: string
   isAdmin: boolean
@@ -171,6 +174,7 @@ export function PhotoGrid({
       {index !== null && (
         <Lightbox
           photo={photos[index]}
+          label={photoLabel(event, index)}
           index={index}
           total={photos.length}
           currentUserId={currentUserId}
@@ -198,6 +202,7 @@ export function PhotoGrid({
 
 function Lightbox({
   photo,
+  label,
   index,
   total,
   currentUserId,
@@ -211,6 +216,7 @@ function Lightbox({
   onReport,
 }: {
   photo: Photo
+  label: string
   index: number
   total: number
   currentUserId: string
@@ -226,7 +232,18 @@ function Lightbox({
   const touchStart = useRef<{ x: number; y: number } | null>(null)
   const { zoomed, areaRef, imgRef } = usePinchZoom()
 
-  useEffect(() => { track("photo-view", { photo: photo.id }) }, [photo.id])
+  useEffect(() => { track("photo-view", { photo: label }) }, [label])
+
+  const [saving, setSaving] = useState(false)
+  const handleDownload = async () => {
+    setSaving(true)
+    try {
+      if (await savePhoto(blobProxy(photo.midSizeUrl), label)) track("photo-download", { photo: label })
+    } catch {
+      alert("Couldn't download the photo. Please try again.")
+    }
+    setSaving(false)
+  }
 
   const handleTouchEnd = (e: React.TouchEvent) => {
     const start = touchStart.current
@@ -254,6 +271,17 @@ function Lightbox({
             {index + 1} / {total}
           </span>
           <div className="flex items-center">
+            <button
+              onClick={handleDownload}
+              disabled={saving}
+              className="p-3 hover:text-white transition-colors disabled:opacity-40"
+              aria-label="Download photo"
+              title="Download photo"
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V4" />
+              </svg>
+            </button>
             <button
               onClick={() => onReport(photo.id)}
               className="p-3 text-white/50 hover:text-white transition-colors"
@@ -334,6 +362,7 @@ function Lightbox({
         <InteractionPanel
           key={photo.id}
           photo={photo}
+          label={label}
           currentUserId={currentUserId}
           isAdmin={isAdmin}
           users={users}
@@ -347,6 +376,7 @@ function Lightbox({
 
 function InteractionPanel({
   photo,
+  label,
   currentUserId,
   isAdmin,
   users,
@@ -354,6 +384,7 @@ function InteractionPanel({
   onToggleComments,
 }: {
   photo: Photo
+  label: string
   currentUserId: string
   isAdmin: boolean
   users: UserSummary[]
@@ -430,7 +461,7 @@ function InteractionPanel({
       )
     )
     await toggleReactionAction(photo.id, emoji)
-    if (!wasReacted) track("reaction-add", { photo: photo.id, emoji })
+    if (!wasReacted) track("reaction-add", { photo: label, emoji })
   }
 
   const handleAddComment = async (e: React.FormEvent) => {
@@ -460,7 +491,7 @@ function InteractionPanel({
       setCommentText(displayText)
     } else {
       track("comment-add", {
-        photo: photo.id,
+        photo: label,
         mentions: rawContent.match(/@\[[^\]]+\]\([^)]+\)/g)?.length ?? 0,
       })
     }

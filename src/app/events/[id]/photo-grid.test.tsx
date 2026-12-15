@@ -22,7 +22,7 @@ const photos = ["a", "b", "c"].map((id) => ({
 
 const renderAt = (hash: string) => {
   window.history.replaceState(null, "", `/events/e1${hash}`)
-  render(<PhotoGrid photos={photos} currentUserId="u" isAdmin={false} users={[]} />)
+  render(<PhotoGrid event={{ title: "Beach day", year: 2025 }} photos={photos} currentUserId="u" isAdmin={false} users={[]} />)
 }
 
 beforeEach(() => { Element.prototype.scrollIntoView = vi.fn() })

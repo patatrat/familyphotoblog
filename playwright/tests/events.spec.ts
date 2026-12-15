@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test"
+import sharp from "sharp"
 import { emailsTo, emailTo, expectPhotoShown, photoFile, signedInAs } from "../helpers"
 
 test.describe("as an admin", () => {
@@ -70,6 +71,17 @@ test.describe("as a member", () => {
     await expect(page.getByText("2 / 6")).toBeVisible()
     await page.keyboard.press("Escape")
     await expect(page.getByText("2 / 6")).toBeHidden()
+  })
+
+  test("download a photo as a JPEG", async ({ page }) => {
+    await page.goto("/events/viewing")
+    await page.getByRole("button", { name: "Beach day 2" }).click()
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: "Download photo" }).click(),
+    ])
+    expect(download.suggestedFilename()).toBe("Beach day 2025, photo 2.jpg")
+    expect(await sharp(await download.path()).metadata()).toMatchObject({ format: "jpeg", width: 1200, height: 900 })
   })
 
   test("a comment and reaction are saved, and an admin can delete the comment", async ({ page, browser }) => {

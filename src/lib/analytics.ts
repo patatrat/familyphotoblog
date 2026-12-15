@@ -3,9 +3,10 @@ import { toSlug } from "@/lib/tag-slug"
 /**
  * Custom events for Umami (analytics.radomski.co.nz).
  *
- * Send IDs, counts and fixed values only: never names, emails, captions, tags or comment
- * text. New events go in this list, so it stays a full record of what is sent. The one
- * exception is event titles, which replace the ID in page addresses (see below).
+ * Send counts and fixed values only: never names, emails, captions, tags or comment text.
+ * New events go in this list, so it stays a full record of what is sent. The one exception
+ * is event titles, which are used in page addresses (see below) and to say which photo:
+ * `photo` is a photoLabel(), e.g. "Beach day 2025, photo 3".
  */
 type AnalyticsEvents = {
   "login-request": undefined
@@ -13,6 +14,7 @@ type AnalyticsEvents = {
   "event-create": undefined // admin, starts as a draft
   "event-submit": undefined // family member, needs approval
   "photo-view": { photo: string }
+  "photo-download": { photo: string }
   "photo-upload": { uploaded: number; duplicates: number; failed: number } // one per batch
   "reaction-add": { photo: string; emoji: string }
   "comment-add": { photo: string; mentions: number }
@@ -85,9 +87,16 @@ const namesWanted = new Map<string, () => void>()
 const NAME_TIMEOUT_MS = 3000
 
 /** The year keeps events that share a title apart, e.g. a birthday every year. */
+const titleWithYear = (title: string, year: number) =>
+  title.includes(String(year)) ? title : `${title} ${year}`
+
+/** Names a photo by its place in the event, which changes if photos are reordered or removed. */
+export function photoLabel(event: { title: string; year: number }, index: number): string {
+  return `${titleWithYear(event.title, event.year)}, photo ${index + 1}`
+}
+
 export function setEventName(id: string, title: string, year: number): void {
-  const withYear = title.includes(String(year)) ? title : `${title} ${year}`
-  const slug = toSlug(withYear.replace(/['’]/g, "")) // "Gran's" → "grans"
+  const slug = toSlug(titleWithYear(title, year).replace(/['’]/g, "")) // "Gran's" → "grans"
   eventNames.set(id, { slug, title })
   namesWanted.get(id)?.()
   namesWanted.delete(id)
