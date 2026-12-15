@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import { nameEventInPayload, sendWaitingEvents, setEventName, track, trackOnRedirect } from "./analytics"
+import { nameEventInPayload, photoLabel, sendWaitingEvents, setEventName, track, trackOnRedirect } from "./analytics"
 
 const send = vi.fn()
 beforeEach(() => { send.mockReset(); window.umami = { track: send } })
@@ -49,6 +49,11 @@ it("shows event titles instead of IDs, even when the page view comes first", asy
     referrer: "/events/grans-birthday-2023",
     title: "Christmas 2024",
   })
+})
+
+it("names photos by event, year and position", () => {
+  expect(photoLabel({ title: "Beach day", year: 2025 }, 2)).toBe("Beach day 2025, photo 3")
+  expect(photoLabel({ title: "Christmas 2024", year: 2024 }, 0)).toBe("Christmas 2024, photo 1")
 })
 
 it("leaves other pages alone, and still sends if the title never arrives", async () => {

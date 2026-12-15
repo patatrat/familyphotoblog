@@ -167,6 +167,7 @@ export default async function EventPage({
           </p>
         ) : (
           <PhotoGrid
+            event={{ title: event.title, year: event.date.getUTCFullYear() }}
             photos={photos}
             currentUserId={session.user.id}
             isAdmin={isAdmin}
