@@ -7,13 +7,12 @@ import {
   deleteUserAction,
   approveEventAction,
   rejectEventAction,
-  approvePhotoAction,
-  rejectPhotoAction,
 } from "@/app/actions/admin"
 import { resolveRemovalAction } from "@/app/actions/photos"
 import { getSettings } from "@/lib/settings"
 import { blobProxy } from "@/lib/blob-url"
 import { ActionButton } from "./action-button"
+import { PendingPhotos } from "./pending-photos"
 import { RoleSelect } from "./role-select"
 import Link from "next/link"
 
@@ -43,6 +42,10 @@ export default async function AdminPage({
       uploader: { select: { name: true } },
     },
   })
+
+  const photoBatches = Object.values(
+    Object.groupBy(pendingPhotos, (p) => `${p.uploadedBy} ${p.eventId}`)
+  ).filter((batch) => batch !== undefined)
 
   const removalRequests = await db.removalRequest.findMany({
     where: { status: "PENDING" },
@@ -180,40 +183,13 @@ export default async function AdminPage({
               Pending photos ({pendingPhotos.length})
             </h2>
             <div className="bg-white dark:bg-zinc-900 rounded-xl border border-amber-200 dark:border-amber-900 divide-y divide-zinc-100 dark:divide-zinc-800 overflow-hidden">
-              {pendingPhotos.map((photo) => (
-                <div key={photo.id} className="flex items-center gap-4 px-4 py-3">
-                  <Link href={`/events/${photo.event.id}`} className="shrink-0">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={blobProxy(photo.thumbnailUrl)}
-                      alt="Pending photo"
-                      className="w-16 h-16 object-cover rounded-lg"
-                    />
-                  </Link>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm text-zinc-900 dark:text-zinc-100">
-                      <span className="font-medium">{photo.uploader.name}</span>
-                      {" → "}
-                      <Link
-                        href={`/events/${photo.event.id}`}
-                        className="hover:underline text-zinc-600 dark:text-zinc-300"
-                      >
-                        {photo.event.title}
-                      </Link>
-                    </p>
-                    <p className="text-xs text-zinc-400 dark:text-zinc-500 mt-0.5">
-                      {new Date(photo.createdAt).toLocaleDateString("en-NZ")}
-                    </p>
-                  </div>
-                  <div className="flex items-center shrink-0 -mr-3 max-sm:flex-col">
-                    <form action={approvePhotoAction.bind(null, photo.id)}>
-                      <ActionButton tone="approve">Approve</ActionButton>
-                    </form>
-                    <form action={rejectPhotoAction.bind(null, photo.id)}>
-                      <ActionButton tone="danger" confirm="Reject this photo? It will be deleted.">Reject</ActionButton>
-                    </form>
-                  </div>
-                </div>
+              {photoBatches.map((photos) => (
+                <PendingPhotos
+                  key={`${photos[0].uploadedBy} ${photos[0].eventId}`}
+                  uploaderName={photos[0].uploader.name}
+                  event={photos[0].event}
+                  photos={photos.map(({ id, thumbnailUrl }) => ({ id, thumbnailUrl }))}
+                />
               ))}
             </div>
           </section>

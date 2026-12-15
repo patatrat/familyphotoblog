@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 // deciding who can call it fails the first test.
 const ADMIN_ONLY = [
   "approveUserAction", "revokeUserAction", "deleteUserAction", "setRoleAction",
-  "approveEventAction", "rejectEventAction", "approvePhotoAction", "rejectPhotoAction",
+  "approveEventAction", "rejectEventAction", "approvePhotosAction", "rejectPhotosAction",
   "publishEventAction", "unpublishEventAction", "deleteEventAction", "deletePhotoAction",
   "reorderPhotosAction", "setFeaturedPhotoAction", "updatePhotoCaptionAction",
   "resolveRemovalAction", "deleteCommentAction", "updateSettingsAction", "inviteUsersAction",
@@ -33,7 +33,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("next/server", async (original) => ({ ...(await original<object>()), after: vi.fn() }))
 vi.mock("@vercel/blob", () => ({ get: vi.fn(), put: vi.fn(), del: vi.fn() }))
 vi.mock("@/lib/email", () => ({
-  sendApprovedEmail: vi.fn(), sendInviteEmails: vi.fn(), sendMentionEmail: vi.fn(), sendNewEventEmails: vi.fn(),
+  sendApprovedEmail: vi.fn(), sendDecisionEmail: vi.fn(), sendInviteEmails: vi.fn(), sendMentionEmail: vi.fn(), sendNewEventEmails: vi.fn(),
 }))
 // Records every database call and answers from state.rows
 vi.mock("@/lib/db", () => ({
@@ -147,6 +147,17 @@ describe("approved users can't reach beyond their own or published content", () 
       expect(where.userId ?? where.id).toBe("me")
     }
   })
+})
+
+it("rejecting only ever deletes what is still pending", async () => {
+  state.session = as("ADMIN")
+  state.rows["photo.findMany"] = []
+  await actions.rejectPhotosAction(["p1"])
+  await actions.rejectEventAction("e1")
+  expect(state.calls.map((c) => c.args)).toEqual([
+    expect.objectContaining({ where: { id: { in: ["p1"] }, status: "PENDING" } }),
+    expect.objectContaining({ where: { id: "e1", status: "PENDING" } }),
+  ])
 })
 
 describe("photo proxy", () => {

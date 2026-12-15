@@ -111,7 +111,7 @@ Priority scale:
 | A10 | ✓ Approve new user | P2 | Admin panel action |
 | A11 | Moderator role — can approve photos, events, handle removal requests | P3 | The role can be assigned today but grants nothing extra |
 | A12 | ✓ Assign moderator role | P3 | Admin only |
-| A13 | ✓ Invite people by email, one or many, with a message that can be edited | P4 | Admin → Invite people. Sets up an approved account and emails a 14-day login link, so no passphrase or approval. Inviting again resends to anyone who hasn't joined |
+| A13 | ✓ Invite people by email, one or many, with a message that can be edited | P4 | Admin → Invite people. Sets up an approved account and emails a 14-day login link, so no passphrase or approval. Inviting again resends to anyone who hasn't joined. Nobody gets emails or notifications until they've logged in once: use `HAS_JOINED` (`src/lib/members.ts`) to pick recipients |
 | A14 | Remove user's ability to comment | P4 | Soft mute. `User.canComment` exists but nothing checks it |
 | A15 | ✓ 6-digit code in the login email, as well as the link | P2 | `src/lib/login-link.ts`. Lasts 15 minutes; 5 guesses per address every 15 minutes |
 
@@ -186,8 +186,8 @@ Priority scale:
 | CR7 | ✓ Email notification when mentioned in a comment | P4 | Fire-and-forget; respects emailMentions setting |
 | CR8 | ✓ User setting: opt out of mention emails | P4 | Toggle in /account |
 | CR9 | ✓ Profanity filter on comments | P4 | Regex blocklist in addCommentAction; returns error (no auto-censor) |
-| CR10 | Email notification to uploader when their submitted photo is approved or rejected | P4 | |
-| CR11 | Email notification to submitter when their event is approved or rejected | P4 | |
+| CR10 | ✓ Email notification to uploader when their submitted photo is approved or rejected | P4 | Admins review one person's photos for an event together, so each decision sends one email |
+| CR11 | ✓ Email notification to submitter when their event is approved or rejected | P4 | Approving moves it to draft, so the email says it's still to be published |
 | CR12 | ✓ In app notifications, displaying reactions, tags, comment mentions | P4 | Bell icon in nav; NEW_EVENT, MENTION, REACTION; mark-all-read |
 | CR13 | Report comment | P4 | |
 | CR14 | ✓ Notification and email links open the photo | P2 | `PhotoGrid` opens the photo named in `#photo-<id>` |

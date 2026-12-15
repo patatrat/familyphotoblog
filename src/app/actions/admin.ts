@@ -5,7 +5,7 @@ import { redirect } from "next/navigation"
 import { after } from "next/server"
 import { db } from "@/lib/db"
 import { deleteEvent, deletePhotos } from "@/lib/delete-content"
-import { sendApprovedEmail } from "@/lib/email"
+import { sendApprovedEmail, sendDecisionEmail } from "@/lib/email"
 import { requireAdmin } from "@/lib/session"
 
 export async function approveUserAction(formData: FormData) {
@@ -75,39 +75,88 @@ export async function setRoleAction(formData: FormData) {
   revalidatePath("/admin")
 }
 
-// ─── Pending event actions ────────────────────────────────────────────────────
+// ─── Pending events and photos ────────────────────────────────────────────────
+// These only touch what is still pending, so a double click can't send two emails or
+// delete something that has already been approved.
 
 export async function approveEventAction(eventId: string): Promise<void> {
-  await requireAdmin()
-  await db.event.update({ where: { id: eventId }, data: { status: "DRAFT" } })
+  const session = await requireAdmin()
+  const event = await findPendingEvent(eventId)
+  const { count } = await db.event.updateMany({
+    where: { id: eventId, status: "PENDING" },
+    data: { status: "DRAFT" },
+  })
   revalidatePath("/admin")
   revalidatePath("/")
+  if (event && count > 0) emailDecision(event.creator, session, { approved: true, event })
 }
 
 export async function rejectEventAction(eventId: string): Promise<void> {
-  await requireAdmin()
-  await deleteEvent(eventId)
+  const session = await requireAdmin()
+  const event = await findPendingEvent(eventId)
+  if (event) await deleteEvent(eventId)
   revalidatePath("/admin")
   revalidatePath("/")
+  if (event) emailDecision(event.creator, session, { approved: false, event })
 }
 
-// ─── Pending photo actions ────────────────────────────────────────────────────
+export async function approvePhotosAction(photoIds: string[]): Promise<void> {
+  const session = await requireAdmin()
+  const batches = await findPendingPhotos(photoIds)
+  for (const { ids, uploader, event } of batches) {
+    const { count } = await db.photo.updateMany({
+      where: { id: { in: ids }, status: "PENDING" },
+      data: { status: "VISIBLE" },
+    })
+    revalidatePath(`/events/${event.id}`)
+    if (count > 0) emailDecision(uploader, session, { approved: true, event, photoCount: count })
+  }
+  revalidatePath("/admin")
+}
 
-export async function approvePhotoAction(photoId: string): Promise<void> {
-  await requireAdmin()
-  const photo = await db.photo.update({
-    where: { id: photoId },
-    data: { status: "VISIBLE" },
+export async function rejectPhotosAction(photoIds: string[]): Promise<void> {
+  const session = await requireAdmin()
+  const batches = await findPendingPhotos(photoIds)
+  for (const { ids, uploader, event } of batches) {
+    await deletePhotos(ids)
+    revalidatePath(`/events/${event.id}`)
+    emailDecision(uploader, session, { approved: false, event, photoCount: ids.length })
+  }
+  revalidatePath("/admin")
+}
+
+const person = { select: { id: true, name: true, email: true, approved: true } }
+type Person = { id: string; name: string; email: string; approved: boolean }
+
+function findPendingEvent(eventId: string) {
+  return db.event.findFirst({
+    where: { id: eventId, status: "PENDING" },
+    select: { id: true, title: true, creator: person },
   })
-  revalidatePath("/admin")
-  revalidatePath(`/events/${photo.eventId}`)
 }
 
-export async function rejectPhotoAction(photoId: string): Promise<void> {
-  await requireAdmin()
-  const photo = await db.photo.findUnique({ where: { id: photoId }, select: { eventId: true } })
-  if (!photo) return
-  await deletePhotos([photoId])
-  revalidatePath("/admin")
-  revalidatePath(`/events/${photo.eventId}`)
+/** The photos that are still pending, grouped by who added them and to which event. */
+async function findPendingPhotos(photoIds: string[]) {
+  const photos = await db.photo.findMany({
+    where: { id: { in: photoIds }, status: "PENDING" },
+    select: { id: true, uploader: person, event: { select: { id: true, title: true } } },
+  })
+  const batches = new Map<string, { ids: string[]; uploader: Person; event: { id: string; title: string } }>()
+  for (const { id, uploader, event } of photos) {
+    const key = `${uploader.id} ${event.id}`
+    const batch = batches.get(key) ?? { ids: [], uploader, event }
+    batch.ids.push(id)
+    batches.set(key, batch)
+  }
+  return [...batches.values()]
+}
+
+function emailDecision(
+  to: Person,
+  admin: { user: { id: string; name?: string | null } },
+  decision: Omit<Parameters<typeof sendDecisionEmail>[1], "adminName">
+) {
+  // Not to someone whose access was revoked, or an admin deciding on their own
+  if (!to.approved || to.id === admin.user.id) return
+  after(() => sendDecisionEmail(to, { ...decision, adminName: admin.user.name ?? "an admin" }))
 }

@@ -40,7 +40,7 @@ export default async function HelpPage() {
             {userEventsEnabled && (
               <li>For something new, choose <b>New event</b> in the menu.</li>
             )}
-            <li>Everyone can see them once they&apos;ve been approved.</li>
+            <li>Everyone can see them once they&apos;ve been approved. We&apos;ll email you either way.</li>
           </Section>
         )}
 
