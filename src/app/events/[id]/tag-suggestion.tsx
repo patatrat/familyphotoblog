@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react"
 import { addEventTagAction } from "@/app/actions/events"
+import { toSlug } from "@/lib/tag-slug"
 
 export function TagSuggestion({
   eventId,
@@ -24,7 +25,7 @@ export function TagSuggestion({
       if (result.error) {
         setError(result.error)
       } else {
-        const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")
+        const slug = toSlug(name)
         setTags((prev) => {
           if (prev.some((t) => t.slug === slug)) return prev
           return [...prev, { id: slug, name, slug }]

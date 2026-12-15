@@ -1,12 +1,5 @@
 import { db } from "./db"
-
-export function toSlug(name: string): string {
-  return name
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "")
-}
+import { toSlug } from "./tag-slug"
 
 /** Replace all tags on an event with the parsed tag string (comma-separated). */
 export async function setEventTags(eventId: string, raw: string): Promise<void> {
@@ -16,14 +9,17 @@ export async function setEventTags(eventId: string, raw: string): Promise<void> 
     .filter(Boolean)
     .slice(0, 20) // safety cap
 
+  // "Zoe, Zoë" is one tag: keep the first spelling of each slug
+  const bySlug = new Map<string, string>()
+  for (const name of names) {
+    const slug = toSlug(name)
+    if (slug && !bySlug.has(slug)) bySlug.set(slug, name)
+  }
+
   // Upsert each tag by slug
   const tags = await Promise.all(
-    names.map((name) =>
-      db.tag.upsert({
-        where: { slug: toSlug(name) },
-        update: {},
-        create: { name, slug: toSlug(name) },
-      })
+    [...bySlug].map(([slug, name]) =>
+      db.tag.upsert({ where: { slug }, update: {}, create: { name, slug } })
     )
   )
 

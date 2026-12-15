@@ -7,7 +7,8 @@ import { db } from "@/lib/db"
 import { deleteEvent, deletePhotos } from "@/lib/delete-content"
 import { requireApproved, requireAdmin } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
-import { setEventTags, toSlug } from "@/lib/tags"
+import { setEventTags } from "@/lib/tags"
+import { toSlug } from "@/lib/tag-slug"
 import { sendNewEventEmails } from "@/lib/email"
 
 const MAX_TITLE_LENGTH = 200
@@ -247,6 +248,8 @@ export async function addEventTagAction(
   const name = tagName.trim()
   if (!name) return { error: "Tag name is required." }
   if (name.length > 50) return { error: "Tag name too long." }
+  const slug = toSlug(name)
+  if (!slug) return { error: "Tag name is required." }
 
   const event = await db.event.findUnique({
     where: { id: eventId },
@@ -254,7 +257,6 @@ export async function addEventTagAction(
   })
   if (!event || event.status !== "PUBLISHED") return { error: "Event not found." }
 
-  const slug = toSlug(name)
   const tag = await db.tag.upsert({
     where: { slug },
     update: {},

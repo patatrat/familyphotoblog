@@ -54,7 +54,24 @@ export function PhotoGrid({
   const [index, setIndex] = useState<number | null>(null)
   const [reporting, setReporting] = useState<string | null>(null)
 
-  const close = useCallback(() => setIndex(null), [])
+  // Links in notifications and emails end in #photo-<id>: open that photo on arrival
+  useEffect(() => {
+    const id = window.location.hash.match(/^#photo-(.+)$/)?.[1]
+    if (!id) return
+    const i = initial.findIndex((p) => p.id === id)
+    // The server never sees the hash, so this can't be the initial state
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (i !== -1) setIndex(i)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only on arrival
+  }, [])
+
+  const close = useCallback(() => {
+    setIndex(null)
+    // Otherwise a refresh would reopen the photo
+    if (window.location.hash) {
+      window.history.replaceState(null, "", window.location.pathname + window.location.search)
+    }
+  }, [])
   const prev = useCallback(
     () => setIndex((i) => (i !== null ? (i - 1 + photos.length) % photos.length : null)),
     [photos.length]
@@ -66,9 +83,9 @@ export function PhotoGrid({
 
   const handleReported = useCallback((photoId: string) => {
     setPhotos((prev) => prev.filter((p) => p.id !== photoId))
-    setIndex(null)
+    close()
     setReporting(null)
-  }, [])
+  }, [close])
 
   useEffect(() => {
     if (index === null) return
