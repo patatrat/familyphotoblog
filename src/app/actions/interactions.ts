@@ -1,6 +1,7 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
+import { after } from "next/server"
 import { db } from "@/lib/db"
 import { requireApproved, requireAdmin } from "@/lib/session"
 import { sendMentionEmail } from "@/lib/email"
@@ -72,18 +73,18 @@ export async function addCommentAction(
         skipDuplicates: true,
       })
 
-      // Fire-and-forget emails
-      void db.user
-        .findMany({
-          where: { id: { in: uniqueMentionedIds }, emailMentions: true },
-          select: { id: true, email: true, name: true },
-        })
-        .then((recipients) => {
+      // after() keeps the function alive until the emails are sent, without delaying the response
+      after(async () => {
+        try {
+          const recipients = await db.user.findMany({
+            where: { id: { in: uniqueMentionedIds }, emailMentions: true },
+            select: { email: true, name: true },
+          })
           const commentPreview = trimmed.length > 200 ? trimmed.slice(0, 200) + "…" : trimmed
-          return Promise.allSettled(
-            recipients.map((r) =>
+          await Promise.allSettled(
+            recipients.map((recipient) =>
               sendMentionEmail(
-                { email: r.email, name: r.name },
+                recipient,
                 { name: session.user.name ?? "Someone" },
                 {
                   photoId,
@@ -94,8 +95,10 @@ export async function addCommentAction(
               )
             )
           )
-        })
-        .catch((err) => console.error("[addComment] mention email failed:", err))
+        } catch (err) {
+          console.error("[addComment] mention email failed:", err)
+        }
+      })
     }
   }
 
