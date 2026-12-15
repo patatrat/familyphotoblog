@@ -101,7 +101,7 @@ Priority scale:
 |---|---------|----------|-------|
 | A1 | ✓ Magic link signup — name + email + family passphrase → email link → logged in | P1 | Via Auth.js; passphrase checked server-side |
 | A2 | ✓ Magic link login — email only → link → logged in | P1 | |
-| A3 | ✓ Persistent session until explicit logout | P1 | |
+| A3 | ✓ Persistent session until explicit logout | P1 | Ends after a year without a visit (`session.maxAge` in `src/auth.ts`). Revoking someone ends theirs at once |
 | A4 | ✓ Rate limiting on magic link requests | P1 | Per-IP and per-email; prevent email spam abuse |
 | A5 | ✓ EXIF stripping from photos before storage | P1 | Privacy — GPS data in phone photos |
 | A6 | ✓ Admin role — full access to all functions | P1 | Seeded on first deploy via seed script |

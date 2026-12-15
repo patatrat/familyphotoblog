@@ -1,6 +1,11 @@
-import { test, expect } from "@playwright/test"
+import { test, expect, type Page } from "@playwright/test"
 import { emailTo, loginLink, signedInAs } from "../helpers"
 import { PASSPHRASE } from "../ports.mjs"
+
+async function daysLoggedIn(page: Page) {
+  const cookie = (await page.context().cookies()).find((c) => c.name === "authjs.session-token")
+  return ((cookie?.expires ?? 0) - Date.now() / 1000) / (24 * 60 * 60)
+}
 
 for (const path of ["/", "/events", "/events/viewing", "/admin"]) {
   test(`${path} needs a login`, async ({ page }) => {
@@ -52,6 +57,7 @@ test("logging in by email link, then signing out", async ({ page }) => {
   const link = await loginLink("member@example.com")
   await page.goto(link)
   await expect(page.getByRole("link", { name: "Beach day" })).toBeVisible()
+  expect(await daysLoggedIn(page)).toBeGreaterThan(360)
 
   await page.getByRole("button", { name: "Sign out" }).click()
   await expect(page).toHaveURL(/\/login/)
@@ -62,6 +68,15 @@ test("logging in by email link, then signing out", async ({ page }) => {
   await page.goto(link)
   await page.goto("/")
   await expect(page).toHaveURL(/\/login/)
+})
+
+test("a visit renews the login for another year", async ({ browser }) => {
+  // Starts with a session that has a day left
+  const page = await browser.newPage(signedInAs("member"))
+  await page.goto("/")
+  await expect(page.getByRole("link", { name: "Beach day" })).toBeVisible()
+  expect(await daysLoggedIn(page)).toBeGreaterThan(360)
+  await page.close()
 })
 
 test("an unknown email address can't log in", async ({ page }) => {
