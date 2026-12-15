@@ -2,136 +2,151 @@
 /**
  * Incremental Vercel Blob → S3 backup.
  *
- * Reads all blobs from the Vercel store, compares against existing S3 objects,
- * and uploads only the ones that aren't backed up yet.
+ * 1. Uploads files that aren't in S3 yet.
+ * 2. Moves backups of files deleted from the site to deleted/, so photos people asked to
+ *    remove don't stay in S3 forever. This script never deletes a file for good: an S3
+ *    lifecycle rule empties deleted/ after 30 days. Until then restore-blobs.mjs can use it.
  *
  * Required env vars:
+ *   DATABASE_URL           - Neon connection string (read only)
  *   BLOB_READ_WRITE_TOKEN  - Vercel Blob token
  *   BACKUP_S3_BUCKET       - S3 bucket name
- *   AWS_ACCESS_KEY_ID      - AWS credentials
- *   AWS_SECRET_ACCESS_KEY  - AWS credentials
- *   AWS_DEFAULT_REGION     - AWS region (e.g. ap-southeast-2)
+ *   AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_DEFAULT_REGION
+ * Optional:
+ *   ALLOW_MANY_DELETED     - "true" to go ahead when an unusual number of files were deleted
  */
 
-import { list } from "@vercel/blob";
+import { pathToFileURL } from "node:url";
 import {
   S3Client,
+  CopyObjectCommand,
+  DeleteObjectCommand,
   PutObjectCommand,
-  ListObjectsV2Command,
 } from "@aws-sdk/client-s3";
+import {
+  BACKUP_PREFIX,
+  DELETED_PREFIX,
+  detail,
+  isPublicLog,
+  listBackup,
+  listLive,
+  pathnameOf,
+  readDatabaseUrls,
+  requireEnv,
+} from "./lib/backup-store.mjs";
 
-const bucket = process.env.BACKUP_S3_BUCKET;
-const region = process.env.AWS_DEFAULT_REGION ?? "ap-southeast-2";
-const token = process.env.BLOB_READ_WRITE_TOKEN;
-const S3_PREFIX = "blobs/";
+/** More than this share of the backup disappearing at once looks like a fault, not a deletion. */
+const MAX_DELETED_SHARE = 0.25;
 
-if (!bucket || !token) {
-  console.error("Missing required env vars: BACKUP_S3_BUCKET, BLOB_READ_WRITE_TOKEN");
-  process.exit(1);
-}
-
-const s3 = new S3Client({ region });
-
-async function listS3Keys() {
-  const keys = new Set();
-  let continuationToken;
-  do {
-    const res = await s3.send(
-      new ListObjectsV2Command({
-        Bucket: bucket,
-        Prefix: S3_PREFIX,
-        ContinuationToken: continuationToken,
-      })
+/**
+ * Backups of files that are gone from both the store and the database. Needing both means
+ * that losing either one by accident can't empty the backup.
+ */
+export function findDeleted({ backup, live, needed, allowMany = false }) {
+  const neededSet = new Set(needed);
+  const deleted = [...backup].filter((pathname) => !live.has(pathname) && !neededSet.has(pathname));
+  if (!allowMany && deleted.length > backup.length * MAX_DELETED_SHARE) {
+    throw new Error(
+      "Over a quarter of the backed-up files are gone from the site, so none were moved. If you " +
+        'deleted them on purpose, run: gh workflow run "Daily Backup" -f allow_many_deleted=true'
     );
-    for (const obj of res.Contents ?? []) keys.add(obj.Key);
-    continuationToken = res.NextContinuationToken;
-  } while (continuationToken);
-  return keys;
+  }
+  return deleted;
 }
 
-async function listAllBlobs() {
-  const blobs = [];
-  let cursor;
-  do {
-    const result = await list({ cursor, limit: 1000, token });
-    blobs.push(...result.blobs);
-    cursor = result.cursor;
-  } while (cursor);
-  return blobs;
+async function withRetry(label, action) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await action();
+    } catch (err) {
+      if (attempt === 3) throw err;
+      detail(`  ↻ ${label}: ${err.message} (retry ${attempt}/2)`);
+      await new Promise((r) => setTimeout(r, attempt * 2000));
+    }
+  }
 }
 
 async function main() {
-  console.log("Listing existing S3 backups…");
-  const existingKeys = await listS3Keys();
-  console.log(`  ${existingKeys.size} objects already in S3`);
+  requireEnv("DATABASE_URL", "BLOB_READ_WRITE_TOKEN", "BACKUP_S3_BUCKET");
+  const token = process.env.BLOB_READ_WRITE_TOKEN;
+  const Bucket = process.env.BACKUP_S3_BUCKET;
+  const s3 = new S3Client({ region: process.env.AWS_DEFAULT_REGION ?? "ap-southeast-2" });
 
-  console.log("Listing Vercel blobs…");
-  const blobs = await listAllBlobs();
-  console.log(`  ${blobs.length} blobs in Vercel store`);
-
-  const toBackup = blobs.filter(
-    (b) => !existingKeys.has(`${S3_PREFIX}${b.pathname}`)
-  );
-  const alreadyBacked = blobs.length - toBackup.length;
-  console.log(`  ${alreadyBacked} already backed up, ${toBackup.length} to upload\n`);
-
-  let success = 0;
-  let failed = 0;
-
-  for (const blob of toBackup) {
-    const s3Key = `${S3_PREFIX}${blob.pathname}`;
-    let lastErr;
-    let uploaded = false;
-
-    for (let attempt = 1; attempt <= 3; attempt++) {
+  /** Run an action for each file, carrying on past failures. Returns how many failed. */
+  async function forEachFile(pathnames, action) {
+    let failed = 0;
+    for (const pathname of pathnames) {
       try {
-        const res = await fetch(blob.url, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status} from Vercel`);
-
-        const body = Buffer.from(await res.arrayBuffer());
-
-        await s3.send(
-          new PutObjectCommand({
-            Bucket: bucket,
-            Key: s3Key,
-            Body: body,
-            ContentType: blob.contentType ?? "application/octet-stream",
-            StorageClass: "STANDARD_IA",
-            Metadata: {
-              "vercel-url": blob.url,
-              "blob-size": String(blob.size),
-              "blob-uploaded-at": blob.uploadedAt?.toISOString() ?? "",
-            },
-          })
-        );
-        console.log(`  ✓ ${blob.pathname}`);
-        success++;
-        uploaded = true;
-        break;
+        await withRetry(pathname, () => action(pathname));
+        detail(`  ✓ ${pathname}`);
       } catch (err) {
-        lastErr = err;
-        if (attempt < 3) {
-          console.warn(`  ↻ ${blob.pathname}: ${err.message} (retry ${attempt}/3)`);
-          await new Promise((r) => setTimeout(r, attempt * 2000));
-        }
+        failed++;
+        // err.name is safe to show publicly (e.g. AccessDenied); messages can include file names
+        console.error(isPublicLog ? `  ✗ a file failed: ${err.name}` : `  ✗ ${pathname}: ${err.message}`);
       }
     }
-
-    if (!uploaded) {
-      console.error(`  ✗ ${blob.pathname}: ${lastErr.message}`);
-      failed++;
-    }
+    return failed;
   }
 
-  console.log(
-    `\nDone: ${success} uploaded, ${failed} failed, ${alreadyBacked} already in S3`
-  );
-  if (failed > 0) process.exit(1);
+  const backup = await listBackup(s3, Bucket, BACKUP_PREFIX);
+  const live = await listLive(token);
+
+  const toUpload = [...live.keys()].filter((pathname) => !backup.has(pathname));
+  detail(`${live.size} files in the store, ${toUpload.length} to back up`);
+  const uploadsFailed = await forEachFile(toUpload, async (pathname) => {
+    const blob = live.get(pathname);
+    const res = await fetch(blob.url, { headers: { Authorization: `Bearer ${token}` } });
+    if (!res.ok) throw new Error(`HTTP ${res.status} from Vercel`);
+    await s3.send(
+      new PutObjectCommand({
+        Bucket,
+        Key: BACKUP_PREFIX + pathname,
+        Body: Buffer.from(await res.arrayBuffer()),
+        ContentType: res.headers.get("content-type") ?? "application/octet-stream",
+        StorageClass: "STANDARD_IA",
+        Metadata: {
+          "vercel-url": blob.url,
+          "blob-size": String(blob.size),
+          "blob-uploaded-at": blob.uploadedAt?.toISOString() ?? "",
+        },
+      })
+    );
+  });
+  if (uploadsFailed === 0) console.log("Every file in the store is backed up");
+
+  const deleted = findDeleted({
+    backup: [...backup.keys()],
+    live,
+    needed: (await readDatabaseUrls()).map(pathnameOf),
+    allowMany: process.env.ALLOW_MANY_DELETED === "true",
+  });
+  // Copying again would restart the 30 days, so skip files already copied by a run that
+  // failed before it could remove the original
+  const alreadyMoved = await listBackup(s3, Bucket, DELETED_PREFIX);
+  detail(`${deleted.length} backups of deleted files to move`);
+  const movesFailed = await forEachFile(deleted, async (pathname) => {
+    const Key = BACKUP_PREFIX + pathname;
+    if (!alreadyMoved.has(pathname)) {
+      await s3.send(
+        new CopyObjectCommand({
+          Bucket,
+          Key: DELETED_PREFIX + pathname,
+          CopySource: encodeURIComponent(`${Bucket}/${Key}`),
+          StorageClass: "STANDARD_IA",
+        })
+      );
+      alreadyMoved.set(pathname, backup.get(pathname));
+    }
+    await s3.send(new DeleteObjectCommand({ Bucket, Key }));
+  });
+  if (movesFailed === 0) console.log("No backups of deleted files are left outside deleted/");
+
+  if (uploadsFailed + movesFailed > 0) process.exitCode = 1;
 }
 
-main().catch((err) => {
-  console.error("Fatal:", err);
-  process.exit(1);
-});
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  main().catch((err) => {
+    console.error("Fatal:", err.message);
+    process.exit(1);
+  });
+}

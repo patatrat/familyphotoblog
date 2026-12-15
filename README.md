@@ -145,7 +145,8 @@ Set `scripts/vercel-ignored-build-step.sh` as the "Ignored Build Step" command i
 Daily backups run via `.github/workflows/backup.yml` at 01:00 UTC:
 
 - **Database (IN9):** `pg_dump --format=custom`, checked against the live row counts, then uploaded to `s3://bucket/db/photos-YYYY-MM-DD.dump` with `STANDARD_IA` storage class.
-- **Blobs (IN10):** Incremental sync of all Vercel Blob objects to `s3://bucket/blobs/`. Only new blobs are uploaded on each run; existing ones are skipped.
+- **Blobs (IN10):** Incremental sync of all Vercel Blob objects to `s3://bucket/blobs/`. Only new blobs are uploaded on each run; existing ones are skipped. Backups of files deleted from the site move to `s3://bucket/deleted/`, as long as the files are gone from both Vercel Blob and the database. If over a quarter of the files are gone at once, nothing is moved and the run fails.
+- **Expiry:** S3 lifecycle rules delete dumps after 90 days and everything in `deleted/` after 30 days (see below).
 - **Monitoring:** Healthchecks.io emails if a backup fails or never runs. GitHub disables the schedule after 60 days without repo activity; turn it back on with `gh workflow enable "Daily Backup"`.
 
 ### Required GitHub Actions secrets
@@ -155,10 +156,21 @@ Daily backups run via `.github/workflows/backup.yml` at 01:00 UTC:
 | `BACKUP_DATABASE_DIRECT_URL` | Neon direct (non-pooler) connection string |
 | `BLOB_READ_WRITE_TOKEN` | Vercel Blob token (already set for CI) |
 | `BACKUP_S3_BUCKET` | S3 bucket name |
-| `BACKUP_AWS_ACCESS_KEY_ID` | AWS IAM key with `s3:PutObject`, `s3:GetObject`, `s3:ListBucket` on the backup bucket |
+| `BACKUP_AWS_ACCESS_KEY_ID` | AWS IAM key with `s3:PutObject`, `s3:GetObject`, `s3:ListBucket` on the backup bucket, and `s3:DeleteObject` on `blobs/*` only |
 | `BACKUP_AWS_SECRET_ACCESS_KEY` | AWS IAM secret |
 | `BACKUP_AWS_REGION` | AWS region, e.g. `ap-southeast-2` |
 | `BACKUP_HEALTHCHECK_URL` | Healthchecks.io ping URL. Set the check to a 1 day period with 12 hours grace, as GitHub often starts scheduled runs hours late |
+
+### Required S3 lifecycle rules
+
+The scripts never delete a backup for good; these rules do. In the AWS console: bucket → Management → Lifecycle rules.
+
+| Prefix | Expire current versions after |
+|--------|-------|
+| `db/` | 90 days |
+| `deleted/` | 30 days |
+
+If bucket versioning is on, expired and moved files are kept as old versions. Add a third rule for the whole bucket that permanently deletes noncurrent versions after 7 days.
 
 ### Restoring the database
 
@@ -176,7 +188,7 @@ Last test restore: 15 December 2026, into an empty Postgres 17 database. All 15 
 
 ### Restoring photo files
 
-Restore the database first: only files it refers to are restored, so photos people have deleted stay deleted. Existing files are never overwritten, and it is safe to run again if some files fail.
+Restore the database first: only files it refers to are restored, so photos people have deleted stay deleted. If you restore an older database, its photos can be restored for up to 30 days after they were deleted. Existing files are never overwritten, and it is safe to run again if some files fail.
 
 Set `DATABASE_URL`, `BLOB_READ_WRITE_TOKEN` (for the store you're restoring into), `BACKUP_S3_BUCKET`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_DEFAULT_REGION`, then:
 

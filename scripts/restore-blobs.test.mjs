@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { expect, it } from "vitest";
-import { contentTypeOf, pathnameOf, planRestore } from "./restore-blobs.mjs";
+import { pathnameOf } from "./lib/backup-store.mjs";
+import { contentTypeOf, planRestore } from "./restore-blobs.mjs";
 
 it("restores only missing files that the database still refers to", () => {
   const plan = planRestore({

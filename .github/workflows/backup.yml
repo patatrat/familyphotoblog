@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: '0 1 * * *'  # 01:00 UTC daily (1–2pm NZT)
   workflow_dispatch:      # manual trigger for testing
+    inputs:
+      allow_many_deleted:
+        description: Go ahead even if over a quarter of the photo files were deleted from the site
+        type: boolean
+        default: false
 
 jobs:
   backup-db:
@@ -76,6 +81,8 @@ jobs:
       - name: Sync blobs to S3
         run: node scripts/backup-blobs.mjs
         env:
+          DATABASE_URL: ${{ secrets.BACKUP_DATABASE_DIRECT_URL }}
+          ALLOW_MANY_DELETED: ${{ inputs.allow_many_deleted }}
           BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
           BACKUP_S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
           AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_AWS_ACCESS_KEY_ID }}

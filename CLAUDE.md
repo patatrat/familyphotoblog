@@ -281,18 +281,18 @@ Priority scale:
 | IN12 | ✓ Move Next.js app from family-photos/ subfolder to repo root | P1 | Update Vercel root directory (prod + staging) and GitHub Actions workflow path |
 | IN13 | ✓ `prisma migrate deploy` runs automatically on every Vercel build | P1 | Added to npm build script |
 | IN9 | ✓ Scheduled DB backup to AWS S3 (Standard-IA) | P3 | pg_dump --format=custom → S3; daily via GitHub Actions; row counts verified before upload |
-| IN10 | ✓ Scheduled Vercel Blob export/backup | P3 | Incremental sync to S3; scripts/backup-blobs.mjs |
+| IN10 | ✓ Scheduled Vercel Blob export/backup | P3 | Incremental sync to S3; scripts/backup-blobs.mjs. Nothing is deleted for good by the script, only by S3 lifecycle rules |
 | IN11 | Open-source portability — storage, email, auth configurable via env vars | P4 | |
 | IN14 | ✓ Restore from backup | P3 | Both tested December 2026; steps in README. `pg_restore` for the DB, `scripts/restore-blobs.mjs` for photo files |
 | IN15 | ✓ Backup monitoring via Healthchecks.io | P1 | Alerts if a backup fails or never runs |
 | IN16 | ✓ Run functions in the same region as the database | P2 | `syd1` in `vercel.json` |
 | IN17 | ✓ Access rule tests for server actions, photo proxy and upload | P2 | `src/test/access.test.ts`; page-level checks not covered |
 | IN18 | ✓ Script and test for restoring photo files | P2 | `scripts/restore-blobs.mjs`; test with `gh workflow run "Photo Restore Test"` |
-| IN19 | Confirm old DB dumps expire in S3 | P3 | Dumps contain personal data and login sessions. Needs an S3 lifecycle rule if there isn't one |
+| IN19 | ✓ Old DB dumps expire in S3 after 90 days | P3 | Dumps contain personal data and login sessions. S3 lifecycle rule, see README |
 | IN20 | Separate database for previews | P3 | Previews write to production data. A Neon branch would allow testing publishing and migrations safely |
 | IN21 | Run Playwright in CI | P3 | Local only today, so it is easy to skip. Depends on a test database (see IN20) |
 | IN22 | Remove leftover config | P4 | `env:staging` script, and the `@hono/node-server` override (no longer installed) |
-| IN23 | Remove deleted photos from the S3 backup after a set time | P3 | The sync only adds files, so photos people asked to remove stay in S3 |
+| IN23 | ✓ Remove deleted photos from the S3 backup after 30 days | P3 | Daily backup moves them to `deleted/`, which an S3 lifecycle rule empties |
 | IN24 | Convert existing photos to WebP | P4 | Photos uploaded before the WebP change are still JPEG. `scripts/convert-to-webp.mjs` deletes the old files, so run its `--dry-run` and test it first |
 
 ---
@@ -487,11 +487,10 @@ Last reviewed 15 December 2026. Site is live and healthy. The original P1 and P2
 
 ### Remaining work
 In suggested order:
-1. **Backups:** IN19 (expire old dumps), IN23 (expire deleted photos)
-2. **Phone usability:** PH19 (touch reordering), UI7 (UI/UX review)
-3. **Safer testing:** IN20 (preview database), then IN21 (Playwright in CI)
-4. **Remaining P3 features:** A11 (moderator role), PH11 (download photo), E20 (email only on first publish)
-5. P4 features, in the backlog tables above
+1. **Phone usability:** PH19 (touch reordering), UI7 (UI/UX review)
+2. **Safer testing:** IN20 (preview database), then IN21 (Playwright in CI)
+3. **Remaining P3 features:** A11 (moderator role), PH11 (download photo), E20 (email only on first publish)
+4. P4 features, in the backlog tables above
 
 Routine upkeep, every 2 to 3 months:
 - Merge dependency updates and run `npm audit`. Dependabot opens security PRs individually, so one `npm update` PR is usually quicker

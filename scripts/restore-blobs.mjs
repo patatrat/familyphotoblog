@@ -8,6 +8,7 @@
  *
  * Restore the database first. Only files the database refers to are restored: the backup
  * also holds files from photos that were since deleted, and those should stay deleted.
+ * If you restore an older database, photos deleted in the last 30 days can come back with it.
  * Files already in the store are never overwritten, so it is safe to run again.
  *
  * Required env vars:
@@ -21,27 +22,20 @@ import { createHash, randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { del, list, put } from "@vercel/blob";
+import { S3Client, GetObjectCommand } from "@aws-sdk/client-s3";
 import {
-  S3Client,
-  GetObjectCommand,
-  ListObjectsV2Command,
-} from "@aws-sdk/client-s3";
-import { Pool, neonConfig } from "@neondatabase/serverless";
-import ws from "ws";
+  BACKUP_PREFIX,
+  DELETED_PREFIX,
+  detail,
+  isPublicLog,
+  listBackup,
+  listLive,
+  pathnameOf,
+  readDatabaseUrls,
+  requireEnv,
+} from "./lib/backup-store.mjs";
 
-const S3_PREFIX = "blobs/";
 const WORKERS = 5;
-
-// The repo's Actions logs are public: no file names or counts there
-const isPublicLog = !!process.env.GITHUB_ACTIONS;
-const detail = (message) => {
-  if (!isPublicLog) console.log(message);
-};
-
-/** The file's name in the store: the same in the DB's URLs, the store and the backup. */
-export function pathnameOf(url) {
-  return decodeURIComponent(new URL(url).pathname.slice(1));
-}
 
 /** Sort the files the database needs by what has to happen to them. Sizes are by pathname. */
 export function planRestore({ needed, live, backup }) {
@@ -69,11 +63,6 @@ export function contentTypeOf(pathname) {
 
 const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 
-function requireEnv(...names) {
-  const missing = names.filter((name) => !process.env[name]);
-  if (missing.length > 0) throw new Error(`Missing required env vars: ${missing.join(", ")}`);
-}
-
 async function main() {
   const { values: args } = parseArgs({
     options: { apply: { type: "boolean" }, test: { type: "string" } },
@@ -85,32 +74,8 @@ async function main() {
   const Bucket = process.env.BACKUP_S3_BUCKET;
   const s3 = new S3Client({ region: process.env.AWS_DEFAULT_REGION ?? "ap-southeast-2" });
 
-  async function listBackup() {
-    const sizes = new Map();
-    let ContinuationToken;
-    do {
-      const res = await s3.send(
-        new ListObjectsV2Command({ Bucket, Prefix: S3_PREFIX, ContinuationToken })
-      );
-      for (const obj of res.Contents ?? []) sizes.set(obj.Key.slice(S3_PREFIX.length), obj.Size);
-      ContinuationToken = res.NextContinuationToken;
-    } while (ContinuationToken);
-    return sizes;
-  }
-
-  async function listLive() {
-    const blobs = new Map();
-    let cursor;
-    do {
-      const res = await list({ cursor, limit: 1000, token });
-      for (const blob of res.blobs) blobs.set(blob.pathname, blob);
-      cursor = res.cursor;
-    } while (cursor);
-    return blobs;
-  }
-
-  async function readBackup(pathname) {
-    const res = await s3.send(new GetObjectCommand({ Bucket, Key: S3_PREFIX + pathname }));
+  async function readBackup(pathname, prefix = BACKUP_PREFIX) {
+    const res = await s3.send(new GetObjectCommand({ Bucket, Key: prefix + pathname }));
     return Buffer.from(await res.Body.transformToByteArray());
   }
 
@@ -130,22 +95,14 @@ async function main() {
       token,
     });
 
-  async function readNeeded() {
-    neonConfig.webSocketConstructor = ws;
-    const pool = new Pool({ connectionString: process.env.DATABASE_URL });
-    try {
-      const { rows } = await pool.query('SELECT "thumbnailUrl", "midSizeUrl", "blobUrl" FROM "Photo"');
-      return rows.flatMap((row) => Object.values(row)).filter(Boolean);
-    } finally {
-      await pool.end();
-    }
-  }
-
   async function test() {
     const count = Number(args.test);
     if (!Number.isInteger(count) || count < 1) throw new Error("--test needs a number, e.g. --test 3");
 
-    const [backup, live] = await Promise.all([listBackup(), listLive()]);
+    const [backup, live] = await Promise.all([
+      listBackup(s3, Bucket, BACKUP_PREFIX),
+      listLive(token),
+    ]);
     // Only files that are still live, so the copies can be compared with the real thing
     const sample = [...backup.keys()]
       .filter((pathname) => live.has(pathname))
@@ -184,9 +141,14 @@ async function main() {
   }
 
   async function restore() {
-    requireEnv("DATABASE_URL");
-    const [neededUrls, backup, live] = await Promise.all([readNeeded(), listBackup(), listLive()]);
-    if (neededUrls.length === 0) throw new Error("The database has no photos. Restore the database first");
+    const [neededUrls, current, deleted, live] = await Promise.all([
+      readDatabaseUrls(),
+      listBackup(s3, Bucket, BACKUP_PREFIX),
+      listBackup(s3, Bucket, DELETED_PREFIX),
+      listLive(token),
+    ]);
+    // After going back to an older database, it may need files that were deleted since
+    const backup = new Map([...deleted, ...current]);
 
     const plan = planRestore({
       needed: neededUrls.map(pathnameOf),
@@ -212,7 +174,7 @@ async function main() {
       const worker = async () => {
         for (let pathname; (pathname = queue.shift()); ) {
           try {
-            const body = await readBackup(pathname);
+            const body = await readBackup(pathname, current.has(pathname) ? BACKUP_PREFIX : DELETED_PREFIX);
             storeUrl = (await writeLive(pathname, body, contentTypeOf(pathname))).url;
             detail(`  ✓ ${pathname}`);
           } catch (err) {
