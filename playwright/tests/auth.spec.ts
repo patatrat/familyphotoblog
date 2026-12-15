@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test"
-import { loginLink, signedInAs } from "../helpers"
+import { emailTo, loginLink, signedInAs } from "../helpers"
 import { PASSPHRASE } from "../ports.mjs"
 
 for (const path of ["/", "/events", "/events/viewing", "/admin"]) {
@@ -37,6 +37,7 @@ test("joining: passphrase, email link, admin approval, then access", async ({ pa
   await request.getByRole("button", { name: "Approve" }).click()
   await expect(request).toBeHidden()
   await admin.close()
+  await emailTo(email, "Your account has been approved")
 
   await page.goto("/events/viewing")
   await expect(page.getByRole("heading", { name: "Beach day" })).toBeVisible()

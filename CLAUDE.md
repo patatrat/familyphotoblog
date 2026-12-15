@@ -218,6 +218,7 @@ Priority scale:
 | EM4 | ✓ User setting: opt out of new event emails (opt-in default) | P3 | |
 | EM5 | ✓ Email when mentioned in a comment | P4 | |
 | EM6 | ✓ User setting: opt out of mention emails | P4 | |
+| EM7 | ✓ Email when an account is approved | P2 | The pending page promises it. Also sent when a revoked account is approved again |
 
 ---
 

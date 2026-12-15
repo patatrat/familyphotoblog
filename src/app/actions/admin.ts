@@ -2,16 +2,29 @@
 
 import { revalidatePath } from "next/cache"
 import { redirect } from "next/navigation"
+import { after } from "next/server"
 import { db } from "@/lib/db"
 import { deleteEvent, deletePhotos } from "@/lib/delete-content"
+import { sendApprovedEmail } from "@/lib/email"
 import { requireAdmin } from "@/lib/session"
 
 export async function approveUserAction(formData: FormData) {
   await requireAdmin()
   const userId = formData.get("userId") as string
 
-  await db.user.update({ where: { id: userId }, data: { approved: true } })
+  // Only matches while they're unapproved, so a double click can't send two emails
+  const { count } = await db.user.updateMany({
+    where: { id: userId, approved: false },
+    data: { approved: true },
+  })
   revalidatePath("/admin")
+  if (count === 0) return
+
+  const user = await db.user.findUnique({
+    where: { id: userId },
+    select: { email: true, name: true },
+  })
+  if (user) after(() => sendApprovedEmail(user))
 }
 
 export async function revokeUserAction(formData: FormData) {
