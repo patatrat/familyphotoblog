@@ -476,11 +476,11 @@ Last reviewed 15 December 2026. Site is live and healthy. The original P1 and P2
 - Dependabot configured: monthly grouped npm + GitHub Actions updates; major version bumps ignored for nodemailer, typescript, eslint, @types/node.
 - `scripts/vercel-ignored-build-step.sh` skips Vercel preview builds for dependabot PRs (set as "Ignored Build Step" in Vercel project settings).
 
-### Known npm audit vulnerabilities (checked December 2026)
-11 packages flagged (all high, no critical), from three root causes:
-- `nodemailer ^8` — remaining advisories are only fixed in later majors, but `@auth/core` peer-depends on `^7.0.7 || ^8.0.5`. Upgrade once upstream allows it.
-- `zod` — pinned by `@vercel/cli-config`, via `@vercel/blob`. Needs an upstream release.
-- `effect` — via `@prisma/config` (Prisma CLI/build tooling). Needs an upstream release.
+### Dependency overrides (checked December 2026)
+`npm audit` reports 0 vulnerabilities. That relies on `overrides` in `package.json`, which force patched versions that upstream packages don't allow yet. Remove each one once upstream catches up:
+- `nodemailer` 10 for `next-auth` and `@auth/core`, which officially accept only 7 or 8. Safe here because `src/auth.ts` and `src/lib/email.ts` send every email themselves, so Auth.js's own nodemailer code never runs
+- `zod` for `@vercel/cli-config` (via `@vercel/blob`)
+- `effect` for `@prisma/config` (Prisma CLI). After changing it, check that `prisma migrate deploy` still runs: production builds depend on it
 
 ### Remaining work
 In suggested order:
@@ -492,16 +492,16 @@ In suggested order:
 
 Routine upkeep, every 2 to 3 months:
 - Merge dependency updates and run `npm audit`. Dependabot opens security PRs individually, so one `npm update` PR is usually quicker
-- Check whether `@auth/core` supports a newer nodemailer; until then, close Dependabot's nodemailer major bumps
+- Check whether any of the dependency overrides above can be removed. After a nodemailer update, log in by email on the preview before merging
 - Confirm Healthchecks.io shows recent backups, and test-restore a dump about once a year
 
 ### Recently completed
 
-**December 2026 review (PRs #59–#71)**
-- Bugs: notification links open the photo, creators can open pending events, tags handle macrons and emoji
+**December 2026 review (PRs #59–#74)**
+- Bugs: notification links open the photo, creators can open pending events, tags handle macrons and emoji (#73)
 - Backups: the DB backup had been uploading empty files and reporting success, because of a misnamed secret and a hidden `pg_dump` failure. Now verified, monitored, and test-restored (#59, #64, #71)
 - Security: session token no longer exposed to browser JS; blob proxy enforces visibility; magic link sends capped; mentions only reach approved users; event text length limits (#60). Revoked admins lose access (#70)
-- Dependencies: 42 flagged packages (5 critical) down to 11 (0 critical); Vite CVE-2026-140097 patched (#59, #61); GitHub Actions updated (#44)
+- Dependencies: 42 flagged packages (5 critical) down to 0; Vite CVE-2026-140097 patched (#59, #61, #74); GitHub Actions updated (#44)
 - Performance: functions moved to Sydney (#62); home page and archive covers and counts done in SQL, `src/lib/event-cards.ts` (#67); queries per request cut from 21 to 16 on the home page, 26 to 17 on event pages and 6 to 4 per photo (#68)
 - Reliability: notifications and emails finish via `after()` (#63); large photo uploads (#66); deletes are all-or-nothing, `src/lib/delete-content.ts`, and simultaneous duplicate uploads are handled (#69)
 - Tests: 5 to 150 unit tests, including who can call every server action (#70)
