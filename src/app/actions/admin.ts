@@ -2,8 +2,8 @@
 
 import { revalidatePath } from "next/cache"
 import { redirect } from "next/navigation"
-import { del } from "@vercel/blob"
 import { db } from "@/lib/db"
+import { deleteEvent, deletePhotos } from "@/lib/delete-content"
 import { requireAdmin } from "@/lib/session"
 
 export async function approveUserAction(formData: FormData) {
@@ -41,11 +41,12 @@ export async function deleteUserAction(formData: FormData) {
   }
 
   // Their interaction rows also block the delete (no cascade on these relations)
-  await db.reaction.deleteMany({ where: { userId } })
-  await db.comment.deleteMany({ where: { userId } })
-
   // Sessions, accounts, notifications cascade via Prisma schema onDelete: Cascade
-  await db.user.delete({ where: { id: userId } })
+  await db.$transaction([
+    db.reaction.deleteMany({ where: { userId } }),
+    db.comment.deleteMany({ where: { userId } }),
+    db.user.delete({ where: { id: userId } }),
+  ])
 
   revalidatePath("/admin")
 }
@@ -72,7 +73,7 @@ export async function approveEventAction(eventId: string): Promise<void> {
 
 export async function rejectEventAction(eventId: string): Promise<void> {
   await requireAdmin()
-  await db.event.delete({ where: { id: eventId } })
+  await deleteEvent(eventId)
   revalidatePath("/admin")
   revalidatePath("/")
 }
@@ -91,13 +92,9 @@ export async function approvePhotoAction(photoId: string): Promise<void> {
 
 export async function rejectPhotoAction(photoId: string): Promise<void> {
   await requireAdmin()
-  const photo = await db.photo.findUnique({ where: { id: photoId } })
+  const photo = await db.photo.findUnique({ where: { id: photoId }, select: { eventId: true } })
   if (!photo) return
-  const blobsToDelete = [photo.blobUrl, photo.thumbnailUrl, photo.midSizeUrl].filter(
-    (url): url is string => url !== null
-  )
-  if (blobsToDelete.length > 0) await del(blobsToDelete)
-  await db.photo.delete({ where: { id: photoId } })
+  await deletePhotos([photoId])
   revalidatePath("/admin")
   revalidatePath(`/events/${photo.eventId}`)
 }

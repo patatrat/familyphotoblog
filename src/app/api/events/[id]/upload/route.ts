@@ -5,6 +5,8 @@ import sharp from "sharp"
 import exifr from "exifr"
 import { db } from "@/lib/db"
 import { auth } from "@/auth"
+import { deleteFiles } from "@/lib/delete-content"
+import { Prisma } from "@/generated/prisma/client"
 import { parseExifDate, parseSha256 } from "@/lib/upload-metadata"
 
 // WASM HEIC decode + large file processing can be slow on cold starts
@@ -109,26 +111,45 @@ export async function POST(
       sharp(processBuffer).rotate().resize({ width: 1200, withoutEnlargement: true }).webp({ quality: 82 }).toBuffer(),
     ])
 
-    const [thumb, mid] = await Promise.all([
+    const uploads = await Promise.allSettled([
       put(`photos/${baseName}-thumb.webp`, thumbBuf, { access: "private", contentType: "image/webp" }),
       put(`photos/${baseName}-mid.webp`, midBuf, { access: "private", contentType: "image/webp" }),
     ])
 
-    // sortOrder is Int — store Unix seconds (not ms) to stay within 32-bit range
-    const sortOrder = Math.floor((takenAt ? takenAt.getTime() : Date.now()) / 1000)
+    let photo
+    try {
+      const [thumb, mid] = uploads
+      if (thumb.status === "rejected") throw thumb.reason
+      if (mid.status === "rejected") throw mid.reason
 
-    const photo = await db.photo.create({
-      data: {
-        eventId,
-        uploadedBy: user.id,
-        thumbnailUrl: thumb.url,
-        midSizeUrl: mid.url,
-        takenAt,
-        sortOrder,
-        hash,
-        status: isAdmin ? "VISIBLE" : "PENDING",
-      },
-    })
+      photo = await db.photo.create({
+        data: {
+          eventId,
+          uploadedBy: user.id,
+          thumbnailUrl: thumb.value.url,
+          midSizeUrl: mid.value.url,
+          takenAt,
+          // sortOrder is Int — store Unix seconds (not ms) to stay within 32-bit range
+          sortOrder: Math.floor((takenAt ? takenAt.getTime() : Date.now()) / 1000),
+          hash,
+          status: isAdmin ? "VISIBLE" : "PENDING",
+        },
+      })
+    } catch (err) {
+      const dbError = err instanceof Prisma.PrismaClientKnownRequestError ? err.code : null
+      // Same photo uploaded twice at once: both pass the check above, and the
+      // unique (eventId, hash) constraint stops the second
+      const isDuplicate = dbError === "P2002"
+      const eventDeleted = dbError === "P2003"
+
+      // Only clean up when the row definitely wasn't saved. After e.g. a dropped
+      // connection it might have been, and it would need these files.
+      if (isDuplicate || eventDeleted || uploads.some((u) => u.status === "rejected")) {
+        await deleteFiles(uploads.flatMap((u) => (u.status === "fulfilled" ? [u.value.url] : [])))
+      }
+      if (isDuplicate) return NextResponse.json({ duplicate: true })
+      throw err
+    }
 
     return NextResponse.json({
       photoId: photo.id,
