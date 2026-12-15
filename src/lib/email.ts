@@ -1,13 +1,15 @@
 import nodemailer from "nodemailer"
 
-const transport = nodemailer.createTransport({
+const smtpOptions = {
   host: process.env.SMTP_HOST,
   port: Number(process.env.SMTP_PORT),
   auth: {
     user: process.env.SMTP_USER,
     pass: process.env.SMTP_PASS,
   },
-})
+}
+
+const transport = nodemailer.createTransport(smtpOptions)
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "https://photos.radomski.co.nz"
 
@@ -24,9 +26,13 @@ export async function sendNewEventEmails(
     day: "numeric",
   })
 
+  // Reuse a few connections rather than opening one per recipient. Pooled per call,
+  // since idle pooled sockets go stale when a serverless function is frozen.
+  const pool = nodemailer.createTransport({ ...smtpOptions, pool: true, maxConnections: 3 })
+
   const results = await Promise.allSettled(
     recipients.map((r) =>
-      transport.sendMail({
+      pool.sendMail({
         from: process.env.EMAIL_FROM,
         to: r.email,
         subject: `New family photos: ${event.title}`,
@@ -65,6 +71,7 @@ export async function sendNewEventEmails(
       })
     )
   )
+  pool.close()
 
   for (const result of results) {
     if (result.status === "rejected") {
