@@ -32,6 +32,7 @@ Browser → Cloudflare DNS/CDN → Vercel (Next.js App Router)
 - sharp generates WebP: thumbnail (400px wide, q=80) + mid-size (1200px wide, q=82)
 - **Originals are NOT stored** — this is a sharing site, not a backup service (`Photo.blobUrl` is a legacy nullable column)
 - SHA-256 hash of original bytes stored for per-event duplicate detection
+- Photos over 4 MB are shrunk in the browser first (`src/lib/prepare-upload.ts`), because Vercel rejects request bodies over 4.5 MB. The original's hash and date taken are sent alongside
 - Rationale: instant page loads, controlled dimensions, cheaper than on-demand optimisation, EXIF strip in same pipeline; WebP saves ~30% bandwidth over JPEG
 
 **Pre-merge testing:** Vercel preview deployments per PR (no separate staging environment).
@@ -41,11 +42,14 @@ Browser → Cloudflare DNS/CDN → Vercel (Next.js App Router)
 - History: a separate staging project/branch existed until June 2026; removed as over-sized for a solo-dev family site
 
 **Testing:** Vitest + React Testing Library + Playwright, used selectively.
+- Access rules: `src/test/access.test.ts` checks who can call every server action. New actions must be listed there or the test fails
 - Vitest/RTL: utility functions, auth helpers, image processing logic, components with real branching logic
 - Playwright E2E: sign up, login, upload photo, view event, admin approval flows
 - Philosophy: confidence on critical paths over coverage numbers
 
 **Auth:** Auth.js (NextAuth v5) with email magic link provider.
+
+**Region:** Vercel functions run in Sydney (`syd1`, set in `vercel.json`), next to the Neon database. Keep them together: every page makes several queries in sequence.
 
 **Styling:** Tailwind CSS. Dark mode toggle matching radomski.co.nz. Mobile-first.
 
@@ -209,7 +213,7 @@ Priority scale:
 |---|---------|----------|-------|
 | TG1 | ✓ Creator tags events | P2 | |
 | TG2 | ✓ Browse / filter events by tag | P2 | |
-| TG3 | Users suggest tags on others' events | P4 | |
+| TG3 | ✓ Users suggest tags on others' events | P4 | |
 | TG4 | Tag photos | P4 | |
 | TG5 | Tag people (users) in photos | P4 | |
 
@@ -231,6 +235,10 @@ Priority scale:
 | SE10 | ✓ Signup rate-limited before passphrase check; constant-time compare | P1 | Failed passphrase guesses count against the rate limit (brute-force protection) |
 | SE11 | ✓ Comments/reactions validate photo+event status; emoji allowlist; mention IDs verified | P2 | Non-admins can only interact with VISIBLE photos on PUBLISHED events |
 | SE12 | ✓ CSP drops 'unsafe-eval' in production | P2 | Only emitted in development (Next.js fast-refresh needs it) |
+| SE13 | ✓ Session token never returned to browser JS | P1 | Session callback returns an explicit field list; never spread the raw session row |
+| SE14 | ✓ Blob proxy enforces photo and event visibility | P1 | Hidden, pending and draft photos blocked; only URLs in the DB are served |
+| SE15 | ✓ Magic link sends capped per address | P2 | Covers direct POSTs to the Auth.js endpoint, not just our forms |
+| SE16 | ✓ Admin access requires approval as well as role | P1 | Revoking an admin now removes their access |
 
 ---
 
@@ -263,10 +271,10 @@ Priority scale:
 | IN8 | ✓ Playwright E2E tests for critical flows, run locally on demand | P2 | |
 | IN12 | ✓ Move Next.js app from family-photos/ subfolder to repo root | P1 | Update Vercel root directory (prod + staging) and GitHub Actions workflow path |
 | IN13 | ✓ `prisma migrate deploy` runs automatically on every Vercel build | P1 | Added to npm build script |
-| IN9 | ✓ Scheduled DB backup to AWS S3 (Standard-IA) | P3 | pg_dump --format=custom → S3; daily via GitHub Actions |
+| IN9 | ✓ Scheduled DB backup to AWS S3 (Standard-IA) | P3 | pg_dump --format=custom → S3; daily via GitHub Actions; row counts verified before upload |
 | IN10 | ✓ Scheduled Vercel Blob export/backup | P3 | Incremental sync to S3; scripts/backup-blobs.mjs |
 | IN11 | Open-source portability — storage, email, auth configurable via env vars | P4 | |
-| IN12 | Restore from backup | P3 | Documented in README; pg_restore for DB, re-put for blobs |
+| IN14 | Restore from backup | P3 | Not yet test-restored. Documented in README; pg_restore for DB, re-put for blobs |
 
 ---
 
@@ -441,6 +449,9 @@ model SiteSettings {
 All P1, P2, and P3 features complete. Several P4 features also done. Site is live.
 
 ### Infrastructure notes
+- Backups: GitHub disables scheduled workflows after 60 days without repo activity (this stopped backups from 19 October to 15 December 2026). Healthchecks.io now emails if a backup fails or doesn't run; re-enable with `gh workflow enable "Daily Backup"`
+- The repo is public, so Actions logs are too: never print family data or counts in a workflow
+- Work that continues after a response (emails, notifications) must use Next's `after()`, or Vercel may freeze it partway
 - `prisma migrate deploy` runs as part of `npm run build` **only when `VERCEL_ENV=production`** (`scripts/migrate-deploy-production.mjs`) — preview and local builds never apply migrations
 - `family-photos/` subfolder fully removed; repo root is the Next.js app
 - Dark mode: class-based via ThemeProvider + localStorage, anti-flash inline script, defaults to system preference
@@ -459,6 +470,7 @@ All P1, P2, and P3 features complete. Several P4 features also done. Site is liv
 - P4 features (see backlog tables above)
 
 ### Recently completed
+- December 2026 review ✓ — Security (SE13–SE16), backups repaired and monitored, functions moved to Sydney, dependency updates, large photo uploads, notification emails no longer lost, home page/archive covers and counts done in SQL (`src/lib/event-cards.ts`), fewer repeated session lookups, deletes all-or-nothing (`src/lib/delete-content.ts`), access rule tests
 - Security review pass ✓ — SE10/SE11/SE12 (see Security table); `deleteUserAction` no longer FK-errors on users with content (blocks with admin banner, cleans up comments/reactions otherwise); caption/reason/name length caps; reaction emoji list shared via `src/lib/emojis.ts`
 - Bandwidth/perf ✓ — All photos now WebP (thumb q=80, mid q=82); originals no longer stored; immutable 1-year cache on blob proxy responses; lazy loading; one-shot migration script (`scripts/convert-to-webp.mjs`) re-encoded existing JPEG/PNG photos
 - PH12/E17/E15/CR9 ✓ — Photo captions (inline per-photo input in edit form, blur-to-save); creators can view/edit PENDING events (inline form with amber notice); any user can add tags to PUBLISHED events; profanity filter on comments (blocklist regex, returns error)
@@ -470,7 +482,7 @@ All P1, P2, and P3 features complete. Several P4 features also done. Site is liv
 - E13 ✓ — Bulk photo upload: concurrent (3 workers), progress counter, cancel button, duplicate detection (SHA-256)
 - E18 ✓ — Unpublish + delete event (admin only); delete cascades all photos and blobs
 - PH13 ✓ — Duplicate photo detection: SHA-256 hash per event, skipped count in UI
-- IN8 ✓ — Playwright E2E tests (19 tests: auth, events, lightbox, admin) running in CI on staging pushes
+- IN8 ✓ — Playwright E2E tests (19 tests: auth, events, lightbox, admin) originally in CI on staging pushes; run locally on demand since June 2026
 - PH8 ✓ — Uploader attribution shown in lightbox
 - E10 ✓ — Archive / all events page (grouped by year, linked from nav)
 - UI1 ✓ — Dark mode toggle (class-based, localStorage persistence)

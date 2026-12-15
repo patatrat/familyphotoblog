@@ -66,7 +66,7 @@ cp .env.example .env.local
 npx prisma migrate dev
 
 # Seed an admin user
-npx prisma db seed
+npm run seed
 
 # Start the dev server
 npm run dev
@@ -80,14 +80,16 @@ See [`.env.example`](.env.example) for all required variables with descriptions.
 
 | Variable | Purpose |
 |----------|---------|
-| `DATABASE_URL` | Neon Postgres connection string |
+| `DATABASE_URL` | Neon pooled connection string (app runtime) |
+| `DATABASE_DIRECT_URL` | Neon direct connection string (migrations only) |
 | `BLOB_READ_WRITE_TOKEN` | Vercel Blob token |
 | `AUTH_SECRET` | NextAuth secret (`openssl rand -base64 32`) |
 | `AUTH_TRUST_HOST` | Set to `true` on Vercel |
-| `EMAIL_SERVER` | SMTP connection string |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | SMTP server for magic links and notifications |
 | `EMAIL_FROM` | Sender address for magic link emails |
 | `NEXT_PUBLIC_APP_URL` | Public URL (e.g. `https://photos.radomski.co.nz`) |
 | `SIGNUP_PASSPHRASE` | Family passphrase required on signup |
+| `ADMIN_EMAIL`, `ADMIN_NAME` | Admin account created by the seed script |
 
 ---
 
@@ -105,7 +107,7 @@ See [`.env.example`](.env.example) for all required variables with descriptions.
 │   │   ├── actions/           # Server actions (events, photos, auth, admin)
 │   │   ├── admin/             # Admin panel pages
 │   │   ├── api/               # API routes (blob proxy, photo upload, auth)
-│   │   ├── auth/              # Sign in / sign up pages
+│   │   ├── (auth)/            # Sign in / sign up pages
 │   │   └── events/[id]/       # Event page + edit page + photo grid
 │   ├── components/            # Shared UI components (Nav)
 │   └── lib/                   # Utilities (db, session, blob-url, tags, settings)
@@ -129,7 +131,7 @@ One Vercel project, deployed from `main`:
 After deploying to a new environment, run the seed script to create the initial admin user:
 
 ```bash
-npx prisma db seed
+npm run seed
 ```
 
 ### Vercel Ignored Build Step
@@ -142,8 +144,9 @@ Set `scripts/vercel-ignored-build-step.sh` as the "Ignored Build Step" command i
 
 Daily backups run via `.github/workflows/backup.yml` at 01:00 UTC:
 
-- **Database (IN9):** `pg_dump --format=custom` piped to `s3://bucket/db/photos-YYYY-MM-DD.dump` with `STANDARD_IA` storage class.
+- **Database (IN9):** `pg_dump --format=custom`, checked against the live row counts, then uploaded to `s3://bucket/db/photos-YYYY-MM-DD.dump` with `STANDARD_IA` storage class.
 - **Blobs (IN10):** Incremental sync of all Vercel Blob objects to `s3://bucket/blobs/`. Only new blobs are uploaded on each run; existing ones are skipped.
+- **Monitoring:** Healthchecks.io emails if a backup fails or never runs. GitHub disables the schedule after 60 days without repo activity; turn it back on with `gh workflow enable "Daily Backup"`.
 
 ### Required GitHub Actions secrets
 
@@ -209,10 +212,4 @@ To run against any deployed URL instead: `PLAYWRIGHT_BASE_URL=https://... npm ru
 
 ## Known Vulnerabilities
 
-The following `npm audit` findings are present but not directly exploitable in this application:
-
-| Package | CVE | Severity | Notes |
-|---------|-----|----------|-------|
-| `nodemailer ^7` | GHSA-c7w3-x93f-qmm8, GHSA-vvjj-xcjg-gr5g | Moderate | SMTP injection via `envelope.size` / transport name CRLF. Neither vector is user-controlled in this app. Blocked on `@auth/core` peer dep `^7.0.7`; fix requires upstream change. |
-| `@hono/node-server` (in `@prisma/dev`) | GHSA-92pp-h63x-v22m | Moderate | Dev/build-time only — Prisma Studio. Not in production runtime. |
-| `postcss` (in `next` internal) | GHSA-qx2v-qp2m-jg93 | Moderate | Bundled inside Next.js; not exposed to user-controlled CSS input. |
+See "Known npm audit vulnerabilities" in [CLAUDE.md](CLAUDE.md).

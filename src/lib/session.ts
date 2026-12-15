@@ -24,7 +24,8 @@ export async function requireAuth(): Promise<AuthSession> {
 }
 
 export async function requireAdmin(): Promise<AuthSession> {
-  const session = await requireAuth()
+  // Approval too, not just role: revoking an admin leaves their role in place
+  const session = await requireApproved()
   if (session.user.role !== "ADMIN") redirect("/")
   return session
 }
