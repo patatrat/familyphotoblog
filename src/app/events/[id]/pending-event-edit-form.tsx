@@ -13,7 +13,7 @@ export function PendingEventEditForm({
   const submitted = useRef(false)
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+     
     if (submitted.current && !pending && !state?.error) setSaved(true)
   }, [pending, state])
 
