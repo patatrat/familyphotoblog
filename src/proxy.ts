@@ -57,6 +57,7 @@ export const proxy = auth(function proxy(req: NextRequest & { auth: unknown }) {
 
 export const config = {
   matcher: [
-    "/((?!api/auth|_next/static|_next/image|favicon.ico|.*\\.png$).*)",
+    // api/blob checks the session itself; running this too would double the lookups per photo
+    "/((?!api/auth|api/blob$|_next/static|_next/image|favicon.ico|.*\\.png$).*)",
   ],
 }
