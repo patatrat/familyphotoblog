@@ -497,11 +497,11 @@ Routine upkeep, every 2 to 3 months:
 
 ### Recently completed
 
-**December 2026 review (PRs #59–#71)**
-- Bugs: notification links open the photo, creators can open pending events, tags handle macrons and emoji
+**December 2026 review (PRs #59–#74)**
+- Bugs: notification links open the photo, creators can open pending events, tags handle macrons and emoji (#73)
 - Backups: the DB backup had been uploading empty files and reporting success, because of a misnamed secret and a hidden `pg_dump` failure. Now verified, monitored, and test-restored (#59, #64, #71)
 - Security: session token no longer exposed to browser JS; blob proxy enforces visibility; magic link sends capped; mentions only reach approved users; event text length limits (#60). Revoked admins lose access (#70)
-- Dependencies: 42 flagged packages (5 critical) down to 11 (0 critical); Vite CVE-2026-140097 patched (#59, #61); GitHub Actions updated (#44)
+- Dependencies: 42 flagged packages (5 critical) down to 0; Vite CVE-2026-140097 patched (#59, #61, #74); GitHub Actions updated (#44)
 - Performance: functions moved to Sydney (#62); home page and archive covers and counts done in SQL, `src/lib/event-cards.ts` (#67); queries per request cut from 21 to 16 on the home page, 26 to 17 on event pages and 6 to 4 per photo (#68)
 - Reliability: notifications and emails finish via `after()` (#63); large photo uploads (#66); deletes are all-or-nothing, `src/lib/delete-content.ts`, and simultaneous duplicate uploads are handled (#69)
 - Tests: 5 to 150 unit tests, including who can call every server action (#70)
