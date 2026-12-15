@@ -41,6 +41,11 @@ Browser → Cloudflare DNS/CDN → Vercel (Next.js App Router)
 - Playwright E2E runs locally on demand against `next dev` + a test database (`E2E_DATABASE_URL`); auth is seeded directly into the DB so no stable URL is needed
 - History: a separate staging project/branch existed until June 2026; removed as over-sized for a solo-dev family site
 
+**Working process:** solo owner, so keep it light.
+- Group small related changes into one PR. Use a separate PR for anything touching login, deletes, the database, backups or major dependency upgrades
+- Claude may merge docs, tests and internal changes once CI passes. Visible or risky changes wait for the owner to check the preview and say so
+- No staging site, required reviewers or release versions
+
 **Testing:** Vitest + React Testing Library + Playwright, used selectively.
 - Access rules: `src/test/access.test.ts` checks who can call every server action. New actions must be listed there or the test fails
 - Vitest/RTL: utility functions, auth helpers, image processing logic, components with real branching logic
@@ -270,7 +275,7 @@ Priority scale:
 
 | # | Feature | Priority | Notes |
 |---|---------|----------|-------|
-| IN1 | ✓ GitHub branch protection on `main` — PRs required, no direct push | P1 | Also the only deploy gate: Vercel deploys on push regardless of CI |
+| IN1 | ✓ GitHub branch protection on `main` — PRs required, no direct push | P1 | GitHub ruleset `main`: PR and passing CI required, no reviewer. The only deploy gate, as Vercel deploys on push regardless of CI. Found switched off and re-enabled in December 2026 |
 | IN2 | ✓ Pre-merge testing via Vercel PR preview deployments | P1 | Replaced separate staging project/branch (removed June 2026) |
 | IN3 | ✓ CI: lint, type-check, unit tests on every PR via GitHub Actions | P1 | |
 | IN4 | ✓ Vitest + React Testing Library (unit/component tests) | P1 | |
@@ -499,12 +504,13 @@ Routine upkeep, every 2 to 3 months:
 
 ### Recently completed
 
-**December 2026 review (PRs #59–#74)**
+**December 2026 review (PRs #59–#78)**
 - Bugs: notification links open the photo, creators can open pending events, tags handle macrons and emoji (#73)
 - Backups: the DB backup had been uploading empty files and reporting success, because of a misnamed secret and a hidden `pg_dump` failure. Now verified, monitored, and test-restored (#59, #64, #71)
 - Security: session token no longer exposed to browser JS; blob proxy enforces visibility; magic link sends capped; mentions only reach approved users; event text length limits (#60). Revoked admins lose access (#70)
 - Dependencies: 42 flagged packages (5 critical) down to 0; Vite CVE-2026-140097 patched (#59, #61, #74); GitHub Actions updated (#44)
-- Photo file restore script, tested against the real backup
+- Photo file restore script, tested against the real backup (#75); deleted photos and old dumps now expire from S3 (#77)
+- Umami moved to its own website ID, with events for key actions (#76) and event titles in place of IDs (#78)
 - Performance: functions moved to Sydney (#62); home page and archive covers and counts done in SQL, `src/lib/event-cards.ts` (#67); queries per request cut from 21 to 16 on the home page, 26 to 17 on event pages and 6 to 4 per photo (#68)
 - Reliability: notifications and emails finish via `after()` (#63); large photo uploads (#66); deletes are all-or-nothing, `src/lib/delete-content.ts`, and simultaneous duplicate uploads are handled (#69)
 - Tests: 5 to 150 unit tests, including who can call every server action (#70)
