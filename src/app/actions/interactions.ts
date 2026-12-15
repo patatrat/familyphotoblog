@@ -49,13 +49,13 @@ export async function addCommentAction(
 
   const mentions = parseMentions(trimmed)
   if (mentions.length > 0) {
-    // Deduplicate by userId, exclude self-mentions, and keep only real users —
+    // Deduplicate by userId, exclude self-mentions, and keep only approved users —
     // the markup is client-supplied, so an invalid id would fail the FK insert
     const candidateIds = [...new Set(mentions.map((m) => m.userId))].filter(
       (id) => id !== session.user.id
     )
     const uniqueMentionedIds = (
-      await db.user.findMany({ where: { id: { in: candidateIds } }, select: { id: true } })
+      await db.user.findMany({ where: { id: { in: candidateIds }, approved: true }, select: { id: true } })
     ).map((u) => u.id)
 
     if (uniqueMentionedIds.length > 0) {
