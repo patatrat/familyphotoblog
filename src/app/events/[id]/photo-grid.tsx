@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { track } from "@/lib/analytics"
 import { blobProxy } from "@/lib/blob-url"
+import { usePinchZoom } from "@/hooks/use-pinch-zoom"
 import { requestRemovalAction } from "@/app/actions/photos"
 import {
   addCommentAction,
@@ -223,13 +224,13 @@ function Lightbox({
   onReport: (photoId: string) => void
 }) {
   const touchStart = useRef<{ x: number; y: number } | null>(null)
+  const { zoomed, areaRef, imgRef } = usePinchZoom()
 
   useEffect(() => { track("photo-view", { photo: photo.id }) }, [photo.id])
 
   const handleTouchEnd = (e: React.TouchEvent) => {
     const start = touchStart.current
     touchStart.current = null
-    // While pinch-zoomed, a swipe moves around the photo
     if (!start || total < 2 || (window.visualViewport?.scale ?? 1) > 1.05) return
     const dx = e.changedTouches[0].clientX - start.x
     const dy = e.changedTouches[0].clientY - start.y
@@ -247,7 +248,7 @@ function Lightbox({
       }`}
     >
       {/* Photo pane */}
-      <div className="flex-1 min-w-0 min-h-0 flex flex-col">
+      <div ref={areaRef} className="flex-1 min-w-0 min-h-0 flex flex-col">
         <div className="shrink-0 flex items-center justify-between h-12 pl-4 pr-1 text-white/70">
           <span className="text-sm tabular-nums">
             {index + 1} / {total}
@@ -276,17 +277,19 @@ function Lightbox({
         </div>
 
         <div
-          className="relative flex-1 min-h-0 flex flex-col items-center justify-center gap-2 pb-3 lg:px-16 lg:pb-8"
+          className="relative flex-1 min-h-0 overflow-hidden flex flex-col items-center justify-center gap-2 pb-3 lg:px-16 lg:pb-8"
           onClick={onClose}
           onTouchStart={(e) => {
+            // While zoomed, a swipe moves around the photo
             touchStart.current =
-              e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null
+              e.touches.length === 1 && !zoomed ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null
           }}
           onTouchEnd={handleTouchEnd}
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             key={photo.id}
+            ref={imgRef}
             src={blobProxy(photo.midSizeUrl)}
             alt={photo.caption ?? ""}
             onClick={(e) => e.stopPropagation()}
@@ -297,7 +300,7 @@ function Lightbox({
             <p className="text-white/50 text-xs">Photo by {photo.uploaderName}</p>
           </div>
 
-          {total > 1 && (
+          {total > 1 && !zoomed && (
             <>
               <button
                 onClick={(e) => { e.stopPropagation(); onPrev() }}

@@ -166,9 +166,10 @@ Priority scale:
 | PH16 | Extract location from EXIF before stripping (optional, user opt-in) | P5 | |
 | PH17 | Tag photos | P4 | |
 | PH18 | ✓ Upload photos over Vercel's 4.5 MB limit | P2 | Shrunk in the browser first; errors now show the reason |
-| PH19 | ✓ Photo reordering that works on phones | P3 | Drag handle on touch screens, `src/hooks/use-touch-reorder.ts`; mouse still uses HTML drag events |
+| PH19 | ✓ Photo reordering that works on phones | P3 | Hold a photo or use its handle, `src/hooks/use-touch-reorder.ts`. Mouse still uses HTML drag events; tiles must not be `draggable` for touch, as the browser's own long-press drag takes over |
 | PH20 | HEIC over 4 MB outside Safari | P4 | Other browsers can't decode HEIC, so users are asked for a JPEG |
 | PH21 | Limit repeat removal requests | P4 | Any user can hide a photo again after an admin restores it |
+| PH22 | ✓ Pinch or double tap zooms only the photo | P3 | `src/hooks/use-pinch-zoom.ts` |
 
 ---
 
