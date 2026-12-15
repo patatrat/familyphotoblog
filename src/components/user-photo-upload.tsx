@@ -54,10 +54,11 @@ export function UserPhotoUpload({ eventId }: { eventId: string }) {
         ) : (
           <>
             <p className="text-zinc-500 dark:text-zinc-400 text-sm">
-              Drop photos here or click to browse
+              Add photos
+              <span className="pointer-coarse:hidden">: drop them here or click to browse</span>
             </p>
             <p className="text-zinc-400 dark:text-zinc-500 text-xs mt-1">
-              EXIF data (including GPS) stripped automatically
+              Location data is removed automatically
             </p>
           </>
         )}

@@ -432,6 +432,7 @@ function InteractionPanel({
   }
 
   const handleDeleteComment = async (commentId: string) => {
+    if (!confirm("Delete this comment?")) return
     setComments((prev) => prev.filter((c) => c.id !== commentId))
     await deleteCommentAction(commentId)
   }
@@ -445,7 +446,7 @@ function InteractionPanel({
             <div key={emoji} className="relative group/reaction">
               <button
                 onClick={() => handleReaction(emoji)}
-                className={`flex items-center gap-1 px-2 py-1 rounded-full text-sm transition-colors ${
+                className={`flex items-center gap-1 px-2 py-1 pointer-coarse:px-2.5 pointer-coarse:py-2 rounded-full text-sm transition-colors ${
                   userReacted
                     ? "bg-blue-100 dark:bg-blue-900/40 border border-blue-300 dark:border-blue-600"
                     : "bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-200 dark:hover:bg-zinc-700"
@@ -473,6 +474,15 @@ function InteractionPanel({
             </div>
           ))}
         </div>
+        {/* Touch screens can't hover to see who reacted */}
+        {reactions.some((r) => r.users.length > 0) && (
+          <p className="hidden pointer-coarse:block mt-2 text-xs text-zinc-500 dark:text-zinc-400 truncate">
+            {reactions
+              .filter((r) => r.users.length > 0)
+              .map((r) => `${r.emoji} ${r.users.join(", ")}`)
+              .join("  ")}
+          </p>
+        )}
       </div>
 
       {/* Comments list */}
@@ -500,7 +510,7 @@ function InteractionPanel({
             {isAdmin && !comment.id.startsWith("temp-") && (
               <button
                 onClick={() => handleDeleteComment(comment.id)}
-                className="opacity-0 group-hover:opacity-100 mt-0.5 text-zinc-300 hover:text-red-500 dark:text-zinc-600 dark:hover:text-red-400 transition-colors flex-shrink-0"
+                className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 p-3 -m-3 mt-[-0.625rem] text-zinc-400 hover:text-red-500 dark:text-zinc-600 dark:hover:text-red-400 transition-colors flex-shrink-0"
                 aria-label="Delete comment"
               >
                 <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">

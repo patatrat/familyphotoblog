@@ -49,11 +49,11 @@ export default async function AccountPage() {
               </p>
             </div>
             <div className="flex items-center gap-3 shrink-0">
-              <label className="flex items-center gap-2 text-sm text-zinc-600 dark:text-zinc-300 cursor-pointer">
+              <label className="flex items-center gap-2 py-3 -my-3 text-sm text-zinc-600 dark:text-zinc-300 cursor-pointer">
                 <input type="radio" name="emailNewEvents" value="true" defaultChecked={user.emailNewEvents} />
                 On
               </label>
-              <label className="flex items-center gap-2 text-sm text-zinc-600 dark:text-zinc-300 cursor-pointer">
+              <label className="flex items-center gap-2 py-3 -my-3 text-sm text-zinc-600 dark:text-zinc-300 cursor-pointer">
                 <input type="radio" name="emailNewEvents" value="false" defaultChecked={!user.emailNewEvents} />
                 Off
               </label>
@@ -69,11 +69,11 @@ export default async function AccountPage() {
               </p>
             </div>
             <div className="flex items-center gap-3 shrink-0">
-              <label className="flex items-center gap-2 text-sm text-zinc-600 dark:text-zinc-300 cursor-pointer">
+              <label className="flex items-center gap-2 py-3 -my-3 text-sm text-zinc-600 dark:text-zinc-300 cursor-pointer">
                 <input type="radio" name="emailMentions" value="true" defaultChecked={user.emailMentions} />
                 On
               </label>
-              <label className="flex items-center gap-2 text-sm text-zinc-600 dark:text-zinc-300 cursor-pointer">
+              <label className="flex items-center gap-2 py-3 -my-3 text-sm text-zinc-600 dark:text-zinc-300 cursor-pointer">
                 <input type="radio" name="emailMentions" value="false" defaultChecked={!user.emailMentions} />
                 Off
               </label>

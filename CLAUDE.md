@@ -43,8 +43,10 @@ Browser → Cloudflare DNS/CDN → Vercel (Next.js App Router)
 
 **Working process:** solo owner, so keep it light.
 - Group small related changes into one PR. Use a separate PR for anything touching login, deletes, the database, backups or major dependency upgrades
-- Claude may merge docs, tests and internal changes once CI passes. Visible or risky changes wait for the owner to check the preview and say so
-- No staging site, required reviewers or release versions
+- Until the family is invited, the owner tests on the live site: Claude may merge changes once CI passes, including visible ones. Check with the owner first on login, deletes, the database and backups
+- Other accounts exist. Before anyone tests publishing, remind the owner to turn off new event emails (Admin → Settings). That doesn't stop mention emails
+- When the family is invited: clear out test content, and go back to checking visible changes on a preview before merging
+- No staging site, separate preview database, required reviewers or release versions
 
 **Testing:** Vitest + React Testing Library + Playwright, used selectively.
 - Access rules: `src/test/access.test.ts` checks who can call every server action. New actions must be listed there or the test fails
@@ -266,7 +268,7 @@ Priority scale:
 | UI4 | "Back to top" button on long event pages | P4 | |
 | UI5 | Thumbnail blur-up placeholder (base64 LQIP) | P4 | Further reduce perceived load time for photo grid |
 | UI6 | Pull-to-refresh on mobile | P4 | |
-| UI7 | UI / UX review with a specalised agent skill | P3 | | 
+| UI7 | ✓ Phone usability review | P3 | December 2026. Controls must not depend on hover: use Tailwind's `pointer-coarse:` to show them on touch screens |
 | UI8 | Mobile web app: IOS and Andriod | P4 | |
 
 ---
@@ -294,8 +296,8 @@ Priority scale:
 | IN17 | ✓ Access rule tests for server actions, photo proxy and upload | P2 | `src/test/access.test.ts`; page-level checks not covered |
 | IN18 | ✓ Script and test for restoring photo files | P2 | `scripts/restore-blobs.mjs`; test with `gh workflow run "Photo Restore Test"` |
 | IN19 | ✓ Old DB dumps expire in S3 after 90 days | P3 | Dumps contain personal data and login sessions. S3 lifecycle rule, see README |
-| IN20 | Separate database for previews | P3 | Previews write to production data. A Neon branch would allow testing publishing and migrations safely |
-| IN21 | Run Playwright in CI | P3 | Local only today, so it is easy to skip. Depends on a test database (see IN20) |
+| IN20 | Separate database for previews | P4 | Decided against for now (December 2026): tried before and not used. Revisit if testing on the live site causes problems |
+| IN21 | Run Playwright in CI | P3 | Local only today, so it is easy to skip. Could use a throwaway Postgres inside the workflow |
 | IN22 | Remove leftover config | P4 | `env:staging` script, and the `@hono/node-server` override (no longer installed) |
 | IN23 | ✓ Remove deleted photos from the S3 backup after 30 days | P3 | Daily backup moves them to `deleted/`, which an S3 lifecycle rule empties |
 | IN24 | Convert existing photos to WebP | P4 | Photos uploaded before the WebP change are still JPEG. `scripts/convert-to-webp.mjs` deletes the old files, so run its `--dry-run` and test it first |
@@ -492,8 +494,8 @@ Last reviewed 15 December 2026. Site is live and healthy. The original P1 and P2
 
 ### Remaining work
 In suggested order:
-1. **Phone usability:** PH19 (touch reordering), UI7 (UI/UX review)
-2. **Safer testing:** IN20 (preview database), then IN21 (Playwright in CI)
+1. **Phone usability:** PH19 (touch reordering), roomier photo viewer, tag filters on one row
+2. **Safer testing:** IN21 (Playwright in CI)
 3. **Remaining P3 features:** A11 (moderator role), PH11 (download photo), E20 (email only on first publish)
 4. P4 features, in the backlog tables above
 
