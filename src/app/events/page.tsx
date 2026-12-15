@@ -2,6 +2,7 @@ import { requireApproved } from "@/lib/session"
 import { db } from "@/lib/db"
 import { Nav } from "@/components/nav"
 import { blobProxy } from "@/lib/blob-url"
+import { getEventCovers } from "@/lib/event-cards"
 import Link from "next/link"
 
 export default async function ArchivePage() {
@@ -11,15 +12,12 @@ export default async function ArchivePage() {
     where: { status: "PUBLISHED" },
     orderBy: { date: "desc" },
     include: {
-      photos: {
-        where: { status: "VISIBLE" },
-        orderBy: { sortOrder: "asc" },
-        select: { id: true, thumbnailUrl: true },
-      },
       tags: { include: { tag: true } },
       _count: { select: { photos: { where: { status: "VISIBLE" } } } },
     },
   })
+
+  const covers = await getEventCovers(events.map((e) => e.id))
 
   // Group by year
   const byYear = new Map<number, typeof events>()
@@ -63,9 +61,7 @@ export default async function ArchivePage() {
                 </h2>
                 <div className="space-y-2">
                   {byYear.get(year)!.map((event) => {
-                    const thumb = event.featuredPhotoId
-                      ? event.photos.find((p) => p.id === event.featuredPhotoId)?.thumbnailUrl
-                      : event.photos[0]?.thumbnailUrl
+                    const thumb = covers.get(event.id)
                     return (
                       <Link
                         key={event.id}
