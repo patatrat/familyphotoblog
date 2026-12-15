@@ -1,8 +1,11 @@
+import { toSlug } from "@/lib/tag-slug"
+
 /**
  * Custom events for Umami (analytics.radomski.co.nz).
  *
- * Send IDs, counts and fixed values only: never names, emails, titles, captions,
- * tags or comment text. New events go in this list, so it stays a full record of what is sent.
+ * Send IDs, counts and fixed values only: never names, emails, captions, tags or comment
+ * text. New events go in this list, so it stays a full record of what is sent. The one
+ * exception is event titles, which replace the ID in page addresses (see below).
  */
 type AnalyticsEvents = {
   "login-request": undefined
@@ -26,6 +29,7 @@ type EventArgs = {
 declare global {
   interface Window {
     umami?: { track: (name: string, data?: object) => unknown }
+    nameEventInPayload?: typeof nameEventInPayload
   }
 }
 
@@ -70,5 +74,51 @@ export function trackOnRedirect<State>(
       }
       throw err
     }
+  }
+}
+
+type Payload = { url?: string; referrer?: string; title?: string }
+
+// Event pages report their title here, so Umami shows /events/christmas-2024 and not an ID
+const eventNames = new Map<string, { slug: string; title: string }>()
+const namesWanted = new Map<string, () => void>()
+const NAME_TIMEOUT_MS = 3000
+
+/** The year keeps events that share a title apart, e.g. a birthday every year. */
+export function setEventName(id: string, title: string, year: number): void {
+  const withYear = title.includes(String(year)) ? title : `${title} ${year}`
+  const slug = toSlug(withYear.replace(/['’]/g, "")) // "Gran's" → "grans"
+  eventNames.set(id, { slug, title })
+  namesWanted.get(id)?.()
+  namesWanted.delete(id)
+}
+
+const EVENT_PATH = /\/events\/(?!new\b)([^/?#]+)/
+const eventIdIn = (url?: string) => url?.match(EVENT_PATH)?.[1]
+
+function withEventName(url: string): string {
+  const name = eventNames.get(eventIdIn(url) ?? "")
+  return name ? url.replace(EVENT_PATH, () => `/events/${encodeURIComponent(name.slug)}`) : url
+}
+
+/**
+ * Umami calls this before sending anything. It sends a page view 300 ms after a link is
+ * clicked, which can be before the event has loaded, so wait briefly for the title.
+ */
+export async function nameEventInPayload<P extends Payload>(_type: string, payload: P): Promise<P> {
+  const id = eventIdIn(payload.url)
+  if (id && !eventNames.has(id)) {
+    await new Promise<void>((resolve) => {
+      const earlier = namesWanted.get(id)
+      namesWanted.set(id, () => { earlier?.(); resolve() })
+      setTimeout(resolve, NAME_TIMEOUT_MS)
+    })
+  }
+  const name = id && eventNames.get(id)
+  return {
+    ...payload,
+    ...(payload.url && { url: withEventName(payload.url) }),
+    ...(payload.referrer && { referrer: withEventName(payload.referrer) }),
+    ...(name && { title: name.title }),
   }
 }
