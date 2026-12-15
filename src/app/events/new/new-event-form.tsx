@@ -2,10 +2,14 @@
 
 import { useActionState } from "react"
 import { createEventAction } from "@/app/actions/events"
+import { trackOnRedirect } from "@/lib/analytics"
 import Link from "next/link"
 
+const createDraft = trackOnRedirect(createEventAction, "event-create")
+const submitForReview = trackOnRedirect(createEventAction, "event-submit")
+
 export function NewEventForm({ isAdmin }: { isAdmin: boolean }) {
-  const [state, action, pending] = useActionState(createEventAction, undefined)
+  const [state, action, pending] = useActionState(isAdmin ? createDraft : submitForReview, undefined)
 
   return (
     <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950">

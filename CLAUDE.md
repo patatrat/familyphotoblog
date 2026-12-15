@@ -470,6 +470,7 @@ Last reviewed 15 December 2026. Site is live and healthy. The original P1 and P2
 - The repo is public, so Actions logs are too: never print family data or counts in a workflow
 - Work that continues after a response (emails, notifications) must use Next's `after()`, or Vercel may freeze it partway
 - `prisma migrate deploy` runs as part of `npm run build` **only when `VERCEL_ENV=production`** (`scripts/migrate-deploy-production.mjs`) — preview and local builds never apply migrations
+- Analytics: self-hosted Umami, live site only. Custom events are listed in `src/lib/analytics.ts`. Send IDs, counts and fixed values, never names, titles, tags or comment text
 - `family-photos/` subfolder fully removed; repo root is the Next.js app
 - Dark mode: class-based via ThemeProvider + localStorage, anti-flash inline script, defaults to system preference
 - E2E tests run locally on demand: dev server + test DB, `E2E_DATABASE_URL` in `.env.local` (never production — setup seeds a test admin), `npm run test:e2e`. See README for steps.

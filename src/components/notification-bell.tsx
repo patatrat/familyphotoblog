@@ -6,6 +6,7 @@ import {
   markAllReadAction,
   type NotificationItem,
 } from "@/app/actions/notifications"
+import { track } from "@/lib/analytics"
 
 function NotificationIcon() {
   return (
@@ -141,6 +142,7 @@ export function NotificationBell({ initialUnread }: { initialUnread: number }) {
                     href={notificationHref(n)}
                     onClick={(e) => {
                       setOpen(false)
+                      track("notification-open", { type: n.type })
                       reloadIfSamePage(e)
                     }}
                     className={`flex items-start gap-3 px-4 py-3 hover:bg-zinc-50 dark:hover:bg-zinc-800/50 transition-colors border-b border-zinc-100 dark:border-zinc-800/50 last:border-0 ${

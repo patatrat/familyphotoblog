@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
+import { track } from "@/lib/analytics"
 import { blobProxy } from "@/lib/blob-url"
 import { requestRemovalAction } from "@/app/actions/photos"
 import {
@@ -214,6 +215,8 @@ function Lightbox({
 }) {
   const [touchStart, setTouchStart] = useState<number | null>(null)
 
+  useEffect(() => { track("photo-view", { photo: photo.id }) }, [photo.id])
+
   return (
     <div className="fixed inset-0 z-50 flex flex-col lg:flex-row">
       {/* Photo pane */}
@@ -391,6 +394,7 @@ function InteractionPanel({
       )
     )
     await toggleReactionAction(photo.id, emoji)
+    if (!wasReacted) track("reaction-add", { photo: photo.id, emoji })
   }
 
   const handleAddComment = async (e: React.FormEvent) => {
@@ -418,6 +422,11 @@ function InteractionPanel({
       setComments((prev) => prev.filter((c) => c.id !== tempId))
       setCommentError(result.error)
       setCommentText(displayText)
+    } else {
+      track("comment-add", {
+        photo: photo.id,
+        mentions: rawContent.match(/@\[[^\]]+\]\([^)]+\)/g)?.length ?? 0,
+      })
     }
     setSubmitting(false)
   }

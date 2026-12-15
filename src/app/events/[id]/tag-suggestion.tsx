@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react"
 import { addEventTagAction } from "@/app/actions/events"
+import { track } from "@/lib/analytics"
 import { toSlug } from "@/lib/tag-slug"
 
 export function TagSuggestion({
@@ -25,6 +26,7 @@ export function TagSuggestion({
       if (result.error) {
         setError(result.error)
       } else {
+        track("tag-add")
         const slug = toSlug(name)
         setTags((prev) => {
           if (prev.some((t) => t.slug === slug)) return prev
