@@ -71,6 +71,7 @@ export default async function AdminPage({
       email: true,
       role: true,
       approved: true,
+      emailVerified: true,
       createdAt: true,
     },
   })
@@ -269,12 +270,20 @@ export default async function AdminPage({
             <h2 className="text-sm font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest">
               Users ({approved.length} approved{pending.length > 0 ? `, ${pending.length} pending` : ""})
             </h2>
-            <Link
-              href="/admin/settings"
-              className="text-sm text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-50 transition-colors"
-            >
-              Settings →
-            </Link>
+            <div className="flex items-center gap-4">
+              <Link
+                href="/admin/invite"
+                className="text-sm text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-50 transition-colors"
+              >
+                Invite people
+              </Link>
+              <Link
+                href="/admin/settings"
+                className="text-sm text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-50 transition-colors"
+              >
+                Settings →
+              </Link>
+            </div>
           </div>
 
           {/* On a phone each user takes three lines: name and status, email, then role and actions */}
@@ -302,10 +311,10 @@ export default async function AdminPage({
                 </div>
                 <span
                   className={`order-2 text-right sm:order-none sm:text-left ${
-                    user.approved ? "text-emerald-600 dark:text-emerald-400" : "text-amber-500"
+                    user.approved && user.emailVerified ? "text-emerald-600 dark:text-emerald-400" : "text-amber-500"
                   }`}
                 >
-                  {user.approved ? "Approved" : "Pending"}
+                  {!user.approved ? "Pending" : user.emailVerified ? "Approved" : "Not joined"}
                 </span>
                 <div className="order-5 sm:order-none flex items-center justify-end -mr-3">
                   {user.id !== session.user.id && (

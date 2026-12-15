@@ -23,6 +23,9 @@ export function signedInAs(user: "admin" | "member" | "leaver") {
   }
 }
 
+/** For browser.newPage(), which otherwise starts with the same login as the test. */
+export const signedOut = { storageState: { cookies: [], origins: [] } }
+
 /** Emails sent to this address so far, oldest first. */
 export async function emailsTo(address: string, containing: string): Promise<string[]> {
   const emails: { to: string; text: string }[] = await (await fetch(`${SERVICES_URL}/emails`)).json()

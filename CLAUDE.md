@@ -111,7 +111,7 @@ Priority scale:
 | A10 | ✓ Approve new user | P2 | Admin panel action |
 | A11 | Moderator role — can approve photos, events, handle removal requests | P3 | The role can be assigned today but grants nothing extra |
 | A12 | ✓ Assign moderator role | P3 | Admin only |
-| A13 | Invite user via email, including a welcome email text that can be edited before send, and bulk invites | P4 | Admin sends invite link directly |
+| A13 | ✓ Invite people by email, one or many, with a message that can be edited | P4 | Admin → Invite people. Sets up an approved account and emails a 14-day login link, so no passphrase or approval. Inviting again resends to anyone who hasn't joined |
 | A14 | Remove user's ability to comment | P4 | Soft mute. `User.canComment` exists but nothing checks it |
 | A15 | ✓ 6-digit code in the login email, as well as the link | P2 | `src/lib/login-link.ts`. Lasts 15 minutes; 5 guesses per address every 15 minutes |
 
