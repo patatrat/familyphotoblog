@@ -15,14 +15,29 @@ jobs:
 
       - name: Dump database to S3
         run: |
+          set -euo pipefail
+
+          # A missing/misnamed secret expands to "", which pg_dump treats as "local socket"
+          if [ -z "$DATABASE_DIRECT_URL" ]; then
+            echo "::error::DATABASE_DIRECT_URL is empty. Check the BACKUP_DATABASE_DIRECT_URL repo secret."
+            exit 1
+          fi
+
+          # Dump to a file and verify it before uploading, so a failed dump never reaches S3
           DATE=$(date -u +%Y-%m-%d)
-          pg_dump "$DATABASE_DIRECT_URL" \
-            --format=custom \
-            --no-password \
-          | aws s3 cp - \
-              "s3://${BACKUP_S3_BUCKET}/db/photos-${DATE}.dump" \
-              --storage-class STANDARD_IA
-          echo "DB backup complete: photos-${DATE}.dump"
+          DUMP="${RUNNER_TEMP}/photos-${DATE}.dump"
+          pg_dump "$DATABASE_DIRECT_URL" --format=custom --no-password --file="$DUMP"
+
+          TABLES=$(pg_restore --list "$DUMP" | grep -c "TABLE DATA" || true)
+          if [ "$TABLES" -eq 0 ]; then
+            echo "::error::Dump contains no table data."
+            exit 1
+          fi
+
+          aws s3 cp "$DUMP" \
+            "s3://${BACKUP_S3_BUCKET}/db/photos-${DATE}.dump" \
+            --storage-class STANDARD_IA
+          echo "DB backup complete: photos-${DATE}.dump (${TABLES} tables, $(stat -c %s "$DUMP") bytes)"
         env:
           DATABASE_DIRECT_URL: ${{ secrets.BACKUP_DATABASE_DIRECT_URL }}
           BACKUP_S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
