@@ -219,22 +219,16 @@ npm run lint
 npm run test
 ```
 
-### E2E Tests (Playwright)
-
-E2E tests run locally on demand against a dev server. They must point at a **test database** (a Neon branch or the old staging DB) — never production, since the setup seeds a test admin user and the tests create/delete content.
+### Browser tests (Playwright)
 
 ```bash
-# 1. Point the app at the test database
-npm run env:staging        # copies .env.local.staging → .env.local
-
-# 2. Set E2E_DATABASE_URL in .env.local to the SAME database (direct, non-pooler URL)
-
-# 3. Start the dev server, then run the tests
-npm run dev
-npm run test:e2e           # defaults to http://localhost:3000
+npx playwright install chromium   # first time only
+npm run test:e2e
 ```
 
-To run against any deployed URL instead: `PLAYWRIGHT_BASE_URL=https://... npm run test:e2e` (with `E2E_DATABASE_URL` pointing at that deployment's database).
+This builds the site and runs it with a throwaway database, photo store and mail server (`playwright/server.mjs`), so there is nothing to set up and it can't reach live data. It takes about a minute, and also runs on every PR.
+
+If a test fails in CI, download `playwright-report` from the workflow run, unzip it and run `npx playwright show-report <folder>` to step through what happened.
 
 ---
 

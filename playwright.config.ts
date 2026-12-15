@@ -1,33 +1,31 @@
 import { defineConfig, devices } from "@playwright/test"
-
-const BASE_URL = process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000"
+import { APP_URL } from "./playwright/ports.mjs"
 
 export default defineConfig({
   testDir: "./playwright/tests",
-  fullyParallel: true,
   forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 2 : 0,
-  workers: process.env.CI ? 1 : undefined,
+  // A retry that passes is still reported as flaky
+  retries: process.env.CI ? 1 : 0,
+  // One at a time: the tests share a database, and it only handles one connection at once
+  workers: 1,
   reporter: process.env.CI
-    ? [["github"], ["html", { open: "never" }]]
-    : [["html"]],
+    ? [["github"], ["list"], ["html", { open: "never" }]]
+    : [["list"], ["html", { open: "on-failure" }]],
   use: {
-    baseURL: BASE_URL,
-    trace: "on-first-retry",
+    baseURL: APP_URL,
+    trace: "retain-on-failure",
   },
   projects: [
-    {
-      name: "unauthenticated",
-      testMatch: "**/auth.spec.ts",
-      use: { ...devices["Desktop Chrome"] },
-    },
-    {
-      name: "admin",
-      testMatch: ["**/events.spec.ts", "**/admin.spec.ts"],
-      use: {
-        ...devices["Desktop Chrome"],
-        storageState: "playwright/.auth/admin.json",
-      },
-    },
+    { name: "desktop", testIgnore: "**/phone.spec.ts", use: { ...devices["Desktop Chrome"] } },
+    { name: "phone", testMatch: "**/phone.spec.ts", use: { ...devices["Pixel 7"] } },
   ],
+  webServer: {
+    // Builds the site and starts it with a throwaway database, photo store and mail server
+    command: "node playwright/server.mjs",
+    url: `${APP_URL}/login`,
+    timeout: 180_000,
+    // Never reuse whatever is on the port: the tests need their own database
+    reuseExistingServer: false,
+    gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
+  },
 })

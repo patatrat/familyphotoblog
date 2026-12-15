@@ -38,7 +38,7 @@ Browser → Cloudflare DNS/CDN → Vercel (Next.js App Router)
 **Pre-merge testing:** Vercel preview deployments per PR (no separate staging environment).
 - Each PR builds a preview at a unique URL on the production Vercel project — click around before merging
 - `prisma migrate deploy` only runs on production builds (`VERCEL_ENV` guard in `scripts/migrate-deploy-production.mjs`), so previews can never alter the production schema; they do share the production DB at runtime
-- Playwright E2E runs locally on demand against `next dev` + a test database (`E2E_DATABASE_URL`); auth is seeded directly into the DB so no stable URL is needed
+- Playwright browser tests run on every PR, and locally with `npm run test:e2e`. `playwright/server.mjs` starts the site with a throwaway database, photo store and mail server, so they need no setup or secrets and can't reach live data
 - History: a separate staging project/branch existed until June 2026; removed as over-sized for a solo-dev family site
 
 **Working process:** solo owner, so keep it light.
@@ -51,7 +51,7 @@ Browser → Cloudflare DNS/CDN → Vercel (Next.js App Router)
 **Testing:** Vitest + React Testing Library + Playwright, used selectively.
 - Access rules: `src/test/access.test.ts` checks who can call every server action. New actions must be listed there or the test fails
 - Vitest/RTL: utility functions, auth helpers, image processing logic, components with real branching logic
-- Playwright E2E: sign up, login, upload photo, view event, admin approval flows
+- Playwright E2E: sign up, login, upload photo, view event, admin approval flows, phone gestures. Chrome only: Safari's own long-press behaviour needs a real iPhone or the simulator
 - Philosophy: confidence on critical paths over coverage numbers
 
 **Auth:** Auth.js (NextAuth v5) with email magic link provider.
@@ -79,7 +79,6 @@ NEXT_PUBLIC_APP_URL           # https://photos.radomski.co.nz
 SIGNUP_PASSPHRASE             # Family passphrase required on signup
 ADMIN_EMAIL                   # Admin user seeded via npm run seed
 ADMIN_NAME                    # Admin user display name
-E2E_DATABASE_URL              # Test DB for local Playwright runs (never production)
 ```
 
 All vars must be documented in `.env.example` with placeholder values and comments. Never commit real values.
@@ -285,7 +284,7 @@ Priority scale:
 | IN5 | ✓ `.env.example` with all vars documented | P1 | |
 | IN6 | ✓ Prisma migrations tracked in version control | P1 | |
 | IN7 | ✓ Seed script: admin user + sample events for local dev | P1 | |
-| IN8 | ✓ Playwright E2E tests for critical flows, run locally on demand | P2 | |
+| IN8 | ✓ Playwright E2E tests for critical flows | P2 | |
 | IN12 | ✓ Move Next.js app from family-photos/ subfolder to repo root | P1 | Update Vercel root directory (prod + staging) and GitHub Actions workflow path |
 | IN13 | ✓ `prisma migrate deploy` runs automatically on every Vercel build | P1 | Added to npm build script |
 | IN9 | ✓ Scheduled DB backup to AWS S3 (Standard-IA) | P3 | pg_dump --format=custom → S3; daily via GitHub Actions; row counts verified before upload |
@@ -298,8 +297,8 @@ Priority scale:
 | IN18 | ✓ Script and test for restoring photo files | P2 | `scripts/restore-blobs.mjs`; test with `gh workflow run "Photo Restore Test"` |
 | IN19 | ✓ Old DB dumps expire in S3 after 90 days | P3 | Dumps contain personal data and login sessions. S3 lifecycle rule, see README |
 | IN20 | Separate database for previews | P4 | Decided against for now (December 2026): tried before and not used. Revisit if testing on the live site causes problems |
-| IN21 | Run Playwright in CI | P3 | Local only today, so it is easy to skip. Could use a throwaway Postgres inside the workflow |
-| IN22 | Remove leftover config | P4 | `env:staging` script, and the `@hono/node-server` override (no longer installed) |
+| IN21 | ✓ Run Playwright in CI | P3 | "Browser tests" job in `ci.yml`. The old tests had stopped running (login setup wasn't connected) and skipped themselves without events, so they were rewritten |
+| IN22 | Remove leftover config | P4 | The `@hono/node-server` override (no longer installed) |
 | IN23 | ✓ Remove deleted photos from the S3 backup after 30 days | P3 | Daily backup moves them to `deleted/`, which an S3 lifecycle rule empties |
 | IN24 | Convert existing photos to WebP | P4 | Photos uploaded before the WebP change are still JPEG. `scripts/convert-to-webp.mjs` deletes the old files, so run its `--dry-run` and test it first |
 
@@ -483,7 +482,7 @@ Last reviewed 15 December 2026. Site is live and healthy. The original P1 and P2
 - Analytics: self-hosted Umami, live site only. Custom events are listed in `src/lib/analytics.ts`. Send IDs, counts and fixed values, never names, tags or comment text. Event titles are the exception: they replace the ID in page addresses, so any new page under `/events/[id]` needs `<EventName>`
 - `family-photos/` subfolder fully removed; repo root is the Next.js app
 - Dark mode: class-based via ThemeProvider + localStorage, anti-flash inline script, defaults to system preference
-- E2E tests run locally on demand: dev server + test DB, `E2E_DATABASE_URL` in `.env.local` (never production — setup seeds a test admin), `npm run test:e2e`. See README for steps.
+- Browser tests: starting data is in `playwright/seed.mjs`. Tests that change things should create their own event
 - Dependabot configured: monthly grouped npm + GitHub Actions updates; major version bumps ignored for nodemailer, typescript, eslint, @types/node.
 - `scripts/vercel-ignored-build-step.sh` skips Vercel preview builds for dependabot PRs (set as "Ignored Build Step" in Vercel project settings).
 
@@ -495,9 +494,8 @@ Last reviewed 15 December 2026. Site is live and healthy. The original P1 and P2
 
 ### Remaining work
 In suggested order:
-1. **Safer testing:** IN21 (Playwright in CI)
-2. **Remaining P3 features:** A11 (moderator role), PH11 (download photo), E20 (email only on first publish)
-3. P4 features, in the backlog tables above
+1. **Remaining P3 features:** A11 (moderator role), PH11 (download photo), E20 (email only on first publish)
+2. P4 features, in the backlog tables above
 
 Routine upkeep, every 2 to 3 months:
 - Merge dependency updates and run `npm audit`. Dependabot opens security PRs individually, so one `npm update` PR is usually quicker

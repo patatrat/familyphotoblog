@@ -1,73 +1,71 @@
 import { test, expect } from "@playwright/test"
+import { loginLink, signedInAs } from "../helpers"
+import { PASSPHRASE } from "../ports.mjs"
 
-test.describe("unauthenticated redirects", () => {
-  test("/ redirects to /login", async ({ page }) => {
-    await page.goto("/")
+for (const path of ["/", "/events", "/events/viewing", "/admin"]) {
+  test(`${path} needs a login`, async ({ page }) => {
+    await page.goto(path)
     await expect(page).toHaveURL(/\/login/)
   })
+}
 
-  test("/events redirects to /login", async ({ page }) => {
-    await page.goto("/events")
-    await expect(page).toHaveURL(/\/login/)
-  })
+test("joining: passphrase, email link, admin approval, then access", async ({ page, browser }) => {
+  const id = Date.now()
+  const name = `Nova Newcomer ${id}`
+  const email = `nova-${id}@example.com`
 
-  test("/admin redirects to /login", async ({ page }) => {
-    await page.goto("/admin")
-    await expect(page).toHaveURL(/\/login/)
-  })
-})
-
-test.describe("login page", () => {
-  test.beforeEach(async ({ page }) => {
-    await page.goto("/login")
-  })
-
-  test("shows email input and submit button", async ({ page }) => {
-    await expect(page.getByLabel("Email address")).toBeVisible()
-    await expect(
-      page.getByRole("button", { name: "Send magic link" })
-    ).toBeVisible()
-  })
-
-  test("has link to signup page", async ({ page }) => {
-    await expect(page.getByRole("link", { name: "Sign up" })).toBeVisible()
-  })
-
-  test("submitting any email shows verify page or stays on login", async ({ page }) => {
-    // Just verify the form submits without a JS crash — rate limiting or unknown
-    // email may keep us on /login, which is valid behaviour
-    await page.getByLabel("Email address").fill("e2e-admin@radomski.test")
-    await page.getByRole("button", { name: "Send magic link" }).click()
-    // Wait for navigation or error response
-    await page.waitForLoadState("networkidle")
-    const url = page.url()
-    expect(url).toMatch(/\/(login|verify)/)
-  })
-})
-
-test.describe("signup page", () => {
-  test.beforeEach(async ({ page }) => {
-    await page.goto("/signup")
-  })
-
-  test("shows all required fields", async ({ page }) => {
-    await expect(page.getByLabel("Your name")).toBeVisible()
-    await expect(page.getByLabel("Email address")).toBeVisible()
-    await expect(page.getByLabel("Family passphrase")).toBeVisible()
-    await expect(
-      page.getByRole("button", { name: "Create account" })
-    ).toBeVisible()
-  })
-
-  test("has link to login page", async ({ page }) => {
-    await expect(page.getByRole("link", { name: "Log in" })).toBeVisible()
-  })
-
-  test("wrong passphrase shows an error", async ({ page }) => {
-    await page.getByLabel("Your name").fill("Test User")
-    await page.getByLabel("Email address").fill("notreal@example.com")
-    await page.getByLabel("Family passphrase").fill("thisiswrong")
+  await page.goto("/signup")
+  const signUp = async (passphrase: string) => {
+    await page.getByLabel("Your name").fill(name)
+    await page.getByLabel("Email address").fill(email)
+    await page.getByLabel("Family passphrase").fill(passphrase)
     await page.getByRole("button", { name: "Create account" }).click()
-    await expect(page.getByText(/passphrase/i)).toBeVisible()
-  })
+  }
+  await signUp("wrong")
+  await expect(page.getByText("Incorrect family passphrase.")).toBeVisible()
+  await signUp(PASSPHRASE)
+  await expect(page).toHaveURL(/\/verify/)
+
+  await page.goto(await loginLink(email))
+  await expect(page.getByRole("heading", { name: "Account pending approval" })).toBeVisible()
+  await page.goto("/events/viewing")
+  await expect(page).toHaveURL(/\/pending/)
+
+  const admin = await browser.newPage(signedInAs("admin"))
+  await admin.goto("/admin")
+  const request = admin.getByRole("row", { name })
+  await request.getByRole("button", { name: "Approve" }).click()
+  await expect(request).toBeHidden()
+  await admin.close()
+
+  await page.goto("/events/viewing")
+  await expect(page.getByRole("heading", { name: "Beach day" })).toBeVisible()
+})
+
+test("logging in by email link, then signing out", async ({ page }) => {
+  await page.goto("/login")
+  await page.getByLabel("Email address").fill("member@example.com")
+  await page.getByRole("button", { name: "Send magic link" }).click()
+  await expect(page).toHaveURL(/\/verify/)
+
+  const link = await loginLink("member@example.com")
+  await page.goto(link)
+  await expect(page.getByRole("link", { name: "Beach day" })).toBeVisible()
+
+  await page.getByRole("button", { name: "Sign out" }).click()
+  await expect(page).toHaveURL(/\/login/)
+  await page.goto("/")
+  await expect(page).toHaveURL(/\/login/)
+
+  // Each link works once
+  await page.goto(link)
+  await page.goto("/")
+  await expect(page).toHaveURL(/\/login/)
+})
+
+test("an unknown email address can't log in", async ({ page }) => {
+  await page.goto("/login")
+  await page.getByLabel("Email address").fill("stranger@example.com")
+  await page.getByRole("button", { name: "Send magic link" }).click()
+  await expect(page.getByText(/No account found/)).toBeVisible()
 })
