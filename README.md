@@ -174,9 +174,23 @@ pg_restore --clean --if-exists --no-owner --no-privileges \
 
 Last test restore: 15 December 2026, into an empty Postgres 17 database. All 15 tables matched production exactly.
 
-### Restoring blobs
+### Restoring photo files
 
-Blobs are stored in S3 under `blobs/` with the same pathname as in Vercel. Re-upload them to Vercel Blob using `@vercel/blob`'s `put()` with `addRandomSuffix: false` and the original pathname.
+Restore the database first: only files it refers to are restored, so photos people have deleted stay deleted. Existing files are never overwritten, and it is safe to run again if some files fail.
+
+Set `DATABASE_URL`, `BLOB_READ_WRITE_TOKEN` (for the store you're restoring into), `BACKUP_S3_BUCKET`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_DEFAULT_REGION`, then:
+
+```bash
+# Check what's missing, without changing anything
+node scripts/restore-blobs.mjs
+
+# Restore the missing files
+node scripts/restore-blobs.mjs --apply
+```
+
+A new Blob store has a different address from the one saved in the database. If so, the script prints the SQL to update it.
+
+To test the backups without touching existing photos, run `gh workflow run "Photo Restore Test"`. It checks every photo file is backed up, restores 3 as temporary copies, compares them with the live files, then deletes the copies. Last passed: 15 December 2026.
 
 ---
 
