@@ -20,6 +20,7 @@ export async function Nav({ session }: { session: AuthSession }) {
     ...(canCreateEvent ? [{ href: "/events/new", label: "New event" }] : []),
     ...(isAdmin ? [{ href: "/admin", label: "Admin" }] : []),
     { href: "/account", label: "Account" },
+    { href: "/help", label: "Help" },
   ]
 
   return (

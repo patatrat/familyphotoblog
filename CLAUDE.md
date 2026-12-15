@@ -110,9 +110,10 @@ Priority scale:
 | A9 | ✓ New users require approval toggle (on/off) | P2 | Admin setting; default on |
 | A10 | ✓ Approve new user | P2 | Admin panel action |
 | A11 | Moderator role — can approve photos, events, handle removal requests | P3 | The role can be assigned today but grants nothing extra |
-| A12 | Assign moderator role | P3 | Admin only |
+| A12 | ✓ Assign moderator role | P3 | Admin only |
 | A13 | Invite user via email, including a welcome email text that can be edited before send, and bulk invites | P4 | Admin sends invite link directly |
 | A14 | Remove user's ability to comment | P4 | Soft mute. `User.canComment` exists but nothing checks it |
+| A15 | ✓ 6-digit code in the login email, as well as the link | P2 | `src/lib/login-link.ts`. Lasts 15 minutes; 5 guesses per address every 15 minutes |
 
 ---
 
@@ -161,7 +162,7 @@ Priority scale:
 | PH12 | ✓ Add caption to photo on upload / edit | P3 | Inline per-photo caption input in admin edit form; blur-to-save |
 | PH13 | ✓ Duplicate photo detection | P3 | SHA-256 hash per event; skipped count shown in UI |
 | PH14 | Simple photo manipulation — rotate, crop, flip | P4 | |
-| PH15 | Toggle: allow users to upload photos (on/off) | P4 | Admin setting |
+| PH15 | ✓ Toggle: allow users to upload photos (on/off) | P4 | Admin setting |
 | PH16 | Extract location from EXIF before stripping (optional, user opt-in) | P5 | |
 | PH17 | Tag photos | P4 | |
 | PH18 | ✓ Upload photos over Vercel's 4.5 MB limit | P2 | Shrunk in the browser first; errors now show the reason |
@@ -229,7 +230,6 @@ Priority scale:
 | TG1 | ✓ Creator tags events | P2 | |
 | TG2 | ✓ Browse / filter events by tag | P2 | |
 | TG3 | ✓ Users suggest tags on others' events | P4 | |
-| TG4 | Tag photos | P4 | |
 | TG5 | Tag people (users) in photos | P4 | |
 | TG6 | ✓ Tag slugs handle macrons, other scripts and emoji | P2 | `src/lib/tag-slug.ts`, shared by server and browser |
 | TG7 | Remove a tag from the event page; cap tags per event | P4 | Users can add tags but only admins can remove them, via the edit form |
@@ -244,7 +244,7 @@ Priority scale:
 | SE2 | ✓ Auth-gated photo proxy — blob URLs never exposed directly to browser | P1 | /api/blob route checks session |
 | SE3 | ✓ EXIF stripping on upload | P1 | GPS data removed before storage |
 | SE4 | ✓ Rate limiting on magic link requests | P1 | Per-IP and per-email |
-| SE5 | Subresource Integrity for any external scripts | P4 | None currently used |
+| SE5 | Subresource Integrity for any external scripts | P4 | Only the Umami script, from our own server |
 | SE6 | ✓ Blob proxy requires approved session | P1 | Unapproved users blocked from /api/blob even with valid session |
 | SE7 | ✓ Auth.js magic-link guard — sendVerificationRequest checks user exists | P1 | Prevents email spam via POST /api/auth/signin/nodemailer |
 | SE8 | ✓ Generic error responses from upload route | P1 | Prevents Prisma/Blob schema leakage via error messages |
@@ -270,8 +270,8 @@ Priority scale:
 | UI5 | Thumbnail blur-up placeholder (base64 LQIP) | P4 | Further reduce perceived load time for photo grid |
 | UI6 | Pull-to-refresh on mobile | P4 | |
 | UI7 | ✓ Phone usability review | P3 | December 2026. Controls must not depend on hover: use Tailwind's `pointer-coarse:` to show them on touch screens |
-| UI8 | Mobile web app: IOS and Andriod | P4 | |
-| UI9 | Help page, and a word on the ⚠ report button | P4 | One short page linked from the menu and the approval email: no passwords, approval of photos and events, @mentions, the report button hides photos straight away, email settings, adding to the home screen. Agree the wording with the owner first |
+| UI8 | ✓ Install the site as an app on a phone or computer | P4 | `src/app/manifest.ts`. On iPhones the app has its own login, and email links open in Safari, so logging in there needs A15 |
+| UI9 | ✓ Help page, and a word on the report button | P4 | `src/app/help/page.tsx`. Update it when something it describes changes |
 
 ---
 

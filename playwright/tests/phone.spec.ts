@@ -34,7 +34,7 @@ const pinch = (page: Page, fromGap: number, toGap: number, centre: Point) =>
 test.use(signedInAs("admin"))
 
 test("pages fit the screen, and the menu works", async ({ page }) => {
-  for (const path of ["/events/viewing", "/events/viewing/edit", "/admin", "/admin/settings", "/account", "/events/new", "/events", "/"]) {
+  for (const path of ["/events/viewing", "/events/viewing/edit", "/admin", "/admin/settings", "/account", "/help", "/events/new", "/events", "/"]) {
     await page.goto(path)
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
     expect(overflow, `${path} scrolls sideways`).toBeLessThanOrEqual(0)

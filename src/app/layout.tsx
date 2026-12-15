@@ -20,6 +20,7 @@ export const metadata: Metadata = {
     template: "%s · Family Photos",
   },
   description: "The Radomski family photo blog.",
+  appleWebApp: { title: "Radomski" }, // name under the icon on an iPhone home screen
 };
 
 export default function RootLayout({
