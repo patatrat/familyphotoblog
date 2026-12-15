@@ -155,6 +155,7 @@ Daily backups run via `.github/workflows/backup.yml` at 01:00 UTC:
 | `BACKUP_AWS_ACCESS_KEY_ID` | AWS IAM key with `s3:PutObject`, `s3:GetObject`, `s3:ListBucket` on the backup bucket |
 | `BACKUP_AWS_SECRET_ACCESS_KEY` | AWS IAM secret |
 | `BACKUP_AWS_REGION` | AWS region, e.g. `ap-southeast-2` |
+| `BACKUP_HEALTHCHECK_URL` | Healthchecks.io ping URL. Set the check to a 1 day period with 12 hours grace, as GitHub often starts scheduled runs hours late |
 
 ### Restoring the database
 

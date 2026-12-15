@@ -81,3 +81,25 @@ jobs:
           AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_AWS_SECRET_ACCESS_KEY }}
           AWS_DEFAULT_REGION: ${{ secrets.BACKUP_AWS_REGION }}
+
+  # Healthchecks.io emails if this ping doesn't arrive, which also catches GitHub
+  # disabling the schedule (it does so after 60 days without repo activity)
+  report:
+    name: Report to Healthchecks.io
+    runs-on: ubuntu-latest
+    needs: [backup-db, backup-blobs]
+    if: always()
+    steps:
+      - name: Ping
+        run: |
+          if [ -z "$HEALTHCHECK_URL" ]; then
+            echo "::error::BACKUP_HEALTHCHECK_URL repo secret is not set."
+            exit 1
+          fi
+          URL="${HEALTHCHECK_URL%/}"
+          [ "$OK" = "true" ] || URL="$URL/fail"
+          curl -fsS -m 10 --retry 5 -o /dev/null "$URL"
+          echo "Reported backup success: $OK"
+        env:
+          HEALTHCHECK_URL: ${{ secrets.BACKUP_HEALTHCHECK_URL }}
+          OK: ${{ needs.backup-db.result == 'success' && needs.backup-blobs.result == 'success' }}
