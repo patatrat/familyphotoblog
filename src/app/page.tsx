@@ -2,6 +2,7 @@ import { requireApproved } from "@/lib/session"
 import { db } from "@/lib/db"
 import { Nav } from "@/components/nav"
 import { blobProxy } from "@/lib/blob-url"
+import { getEventActivity, getEventCovers, type EventActivity } from "@/lib/event-cards"
 import Link from "next/link"
 
 export default async function HomePage({
@@ -12,64 +13,44 @@ export default async function HomePage({
   const { tag, submitted } = await searchParams
   const session = await requireApproved()
 
-  const photoFields = {
-    where: { status: "VISIBLE" as const },
-    orderBy: { sortOrder: "asc" as const },
-    select: {
-      id: true,
-      thumbnailUrl: true,
-      _count: { select: { comments: true, reactions: true } },
-      reactions: { select: { emoji: true } },
-    },
-  }
-  const tagInclude = { include: { tag: true } }
-
-  const publishedWhere = tag
-    ? { status: "PUBLISHED" as const, tags: { some: { tag: { slug: tag } } } }
-    : { status: "PUBLISHED" as const }
-
-  const events = await db.event.findMany({
-    where: publishedWhere,
-    orderBy: { date: "desc" },
-    include: {
-      photos: photoFields,
-      tags: tagInclude,
-      _count: { select: { photos: { where: { status: "VISIBLE" } } } },
-    },
-  })
-
   const isAdmin = session.user.role === "ADMIN"
+  const include = {
+    tags: { include: { tag: true } },
+    _count: { select: { photos: { where: { status: "VISIBLE" as const } } } },
+  }
 
-  // Admins see all drafts; non-admins see their own PENDING events
-  const drafts = isAdmin
-    ? await db.event.findMany({
-        where: { status: "DRAFT" },
-        orderBy: { date: "desc" },
-        include: {
-          photos: photoFields,
-          tags: tagInclude,
-          _count: { select: { photos: { where: { status: "VISIBLE" } } } },
-        },
-      })
-    : []
+  const [events, drafts, myPending, allTags] = await Promise.all([
+    db.event.findMany({
+      where: {
+        status: "PUBLISHED",
+        ...(tag ? { tags: { some: { tag: { slug: tag } } } } : {}),
+      },
+      orderBy: { date: "desc" },
+      include,
+    }),
+    // Admins see all drafts; non-admins see their own PENDING events
+    isAdmin
+      ? db.event.findMany({ where: { status: "DRAFT" }, orderBy: { date: "desc" }, include })
+      : [],
+    isAdmin
+      ? []
+      : db.event.findMany({
+          where: { status: "PENDING", createdBy: session.user.id },
+          orderBy: { date: "desc" },
+          include,
+        }),
+    // All tags used in published events for the filter bar
+    db.tag.findMany({
+      where: { events: { some: { event: { status: "PUBLISHED" } } } },
+      orderBy: { name: "asc" },
+    }),
+  ])
 
-  const myPending = !isAdmin
-    ? await db.event.findMany({
-        where: { status: "PENDING", createdBy: session.user.id },
-        orderBy: { date: "desc" },
-        include: {
-          photos: photoFields,
-          tags: tagInclude,
-          _count: { select: { photos: { where: { status: "VISIBLE" } } } },
-        },
-      })
-    : []
-
-  // All tags used in published events for the filter bar
-  const allTags = await db.tag.findMany({
-    where: { events: { some: { event: { status: "PUBLISHED" } } } },
-    orderBy: { name: "asc" },
-  })
+  const eventIds = [...events, ...drafts, ...myPending].map((e) => e.id)
+  const [covers, activity] = await Promise.all([
+    getEventCovers(eventIds),
+    getEventActivity(eventIds),
+  ])
 
   return (
     <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950">
@@ -118,7 +99,7 @@ export default async function HomePage({
             <h2 className="text-xs font-semibold uppercase tracking-widest text-zinc-400 dark:text-zinc-500 mb-4">
               Drafts
             </h2>
-            <EventGrid events={drafts} isDraft />
+            <EventGrid covers={covers} activity={activity} events={drafts} isDraft />
           </section>
         )}
 
@@ -127,7 +108,7 @@ export default async function HomePage({
             <h2 className="text-xs font-semibold uppercase tracking-widest text-zinc-400 dark:text-zinc-500 mb-4">
               Pending approval
             </h2>
-            <EventGrid events={myPending} isPending />
+            <EventGrid covers={covers} activity={activity} events={myPending} isPending />
           </section>
         )}
 
@@ -136,7 +117,7 @@ export default async function HomePage({
             {tag ? `No events tagged "${tag}".` : "No events yet."}
           </p>
         ) : (
-          <EventGrid events={events} />
+          <EventGrid covers={covers} activity={activity} events={events} />
         )}
       </main>
     </div>
@@ -147,18 +128,20 @@ type EventWithTags = {
   id: string
   title: string
   date: Date
-  featuredPhotoId: string | null
-  photos: { id: string; thumbnailUrl: string; _count: { comments: number; reactions: number } }[]
   tags: { tag: { id: string; name: string; slug: string } }[]
   _count: { photos: number }
 }
 
 function EventGrid({
   events,
+  covers,
+  activity,
   isDraft,
   isPending,
 }: {
   events: EventWithTags[]
+  covers: Map<string, string>
+  activity: Map<string, EventActivity>
   isDraft?: boolean
   isPending?: boolean
 }) {
@@ -175,15 +158,10 @@ function EventGrid({
           }`}
         >
           <div className="aspect-[4/3] bg-zinc-100 dark:bg-zinc-800 relative overflow-hidden">
-            {event.photos[0] ? (
+            {covers.has(event.id) ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
-                src={blobProxy(
-                  (event.featuredPhotoId
-                    ? event.photos.find((p) => p.id === event.featuredPhotoId)
-                    : undefined
-                  )?.thumbnailUrl ?? event.photos[0].thumbnailUrl
-                )}
+                src={blobProxy(covers.get(event.id)!)}
                 alt={event.title}
                 loading="lazy"
                 className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
@@ -220,20 +198,12 @@ function EventGrid({
               {event._count.photos}{" "}
               {event._count.photos === 1 ? "photo" : "photos"}
               {(() => {
-                const totalComments = event.photos.reduce((s, p) => s + p._count.comments, 0)
-                const totalReactions = event.photos.reduce((s, p) => s + p._count.reactions, 0)
-                const allReactions = event.photos.flatMap(
-                  (p) => (p as typeof p & { reactions: { emoji: string }[] }).reactions
-                )
-                const emojiCounts = allReactions.reduce<Record<string, number>>(
-                  (acc, r) => { acc[r.emoji] = (acc[r.emoji] ?? 0) + 1; return acc },
-                  {}
-                )
-                const topEmoji = Object.entries(emojiCounts).sort(([, a], [, b]) => b - a)[0]?.[0] ?? "❤️"
+                const stats = activity.get(event.id)
+                if (!stats) return null
                 return (
                   <>
-                    {totalReactions > 0 && <>{" · "}{totalReactions} {topEmoji}</>}
-                    {totalComments > 0 && <>{" · "}{totalComments} 💬</>}
+                    {stats.reactions > 0 && <>{" · "}{stats.reactions} {stats.topEmoji}</>}
+                    {stats.comments > 0 && <>{" · "}{stats.comments} 💬</>}
                   </>
                 )
               })()}

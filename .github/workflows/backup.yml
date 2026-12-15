@@ -15,14 +15,39 @@ jobs:
 
       - name: Dump database to S3
         run: |
+          set -euo pipefail
+
+          # A missing/misnamed secret expands to "", which pg_dump treats as "local socket"
+          if [ -z "$DATABASE_DIRECT_URL" ]; then
+            echo "::error::DATABASE_DIRECT_URL is empty. Check the BACKUP_DATABASE_DIRECT_URL repo secret."
+            exit 1
+          fi
+
+          # Dump to a file and verify it before uploading, so a failed dump never reaches S3
           DATE=$(date -u +%Y-%m-%d)
-          pg_dump "$DATABASE_DIRECT_URL" \
-            --format=custom \
-            --no-password \
-          | aws s3 cp - \
-              "s3://${BACKUP_S3_BUCKET}/db/photos-${DATE}.dump" \
-              --storage-class STANDARD_IA
-          echo "DB backup complete: photos-${DATE}.dump"
+          DUMP="${RUNNER_TEMP}/photos-${DATE}.dump"
+          pg_dump "$DATABASE_DIRECT_URL" --format=custom --no-password --file="$DUMP"
+
+          # Compare rows in the dump with the live database. This repo's logs are public,
+          # so report only whether they match, never the counts.
+          for TABLE in User Event Photo; do
+            DUMPED=$(pg_restore --data-only --table="$TABLE" --file=- "$DUMP" \
+              | awk '/^COPY /{on=1;next} /^\\\.$/{on=0} on{n++} END{print n+0}')
+            LIVE=$(psql "$DATABASE_DIRECT_URL" --no-password -XAtc "SELECT count(*) FROM \"$TABLE\"")
+            if [ "$DUMPED" -eq 0 ]; then
+              echo "::error::Dump has no $TABLE rows, refusing to upload it."
+              exit 1
+            elif [ "$DUMPED" -ne "$LIVE" ]; then
+              echo "::warning::$TABLE row count differs from the live database (it may have changed mid-backup)."
+            else
+              echo "$TABLE: row count matches the live database"
+            fi
+          done
+
+          aws s3 cp "$DUMP" \
+            "s3://${BACKUP_S3_BUCKET}/db/photos-${DATE}.dump" \
+            --storage-class STANDARD_IA
+          echo "DB backup complete: photos-${DATE}.dump ($(stat -c %s "$DUMP") bytes)"
         env:
           DATABASE_DIRECT_URL: ${{ secrets.BACKUP_DATABASE_DIRECT_URL }}
           BACKUP_S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
@@ -56,3 +81,25 @@ jobs:
           AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_AWS_SECRET_ACCESS_KEY }}
           AWS_DEFAULT_REGION: ${{ secrets.BACKUP_AWS_REGION }}
+
+  # Healthchecks.io emails if this ping doesn't arrive, which also catches GitHub
+  # disabling the schedule (it does so after 60 days without repo activity)
+  report:
+    name: Report to Healthchecks.io
+    runs-on: ubuntu-latest
+    needs: [backup-db, backup-blobs]
+    if: always()
+    steps:
+      - name: Ping
+        run: |
+          if [ -z "$HEALTHCHECK_URL" ]; then
+            echo "::error::BACKUP_HEALTHCHECK_URL repo secret is not set."
+            exit 1
+          fi
+          URL="${HEALTHCHECK_URL%/}"
+          [ "$OK" = "true" ] || URL="$URL/fail"
+          curl -fsS -m 10 --retry 5 -o /dev/null "$URL"
+          echo "Reported backup success: $OK"
+        env:
+          HEALTHCHECK_URL: ${{ secrets.BACKUP_HEALTHCHECK_URL }}
+          OK: ${{ needs.backup-db.result == 'success' && needs.backup-blobs.result == 'success' }}

@@ -51,7 +51,7 @@ export function EventEditForm({ event }: { event: EventData }) {
 
   useEffect(() => {
     if (submitted.current && !pending && !state?.error) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
+       
       setSaved(true)
     }
   }, [pending, state])
@@ -357,10 +357,14 @@ export function EventEditForm({ event }: { event: EventData }) {
           )}
 
           {uploadErrors.length > 0 && (
-            <p className="text-sm text-red-600 dark:text-red-400 mb-4">
-              {uploadErrors.length} failed:{" "}
-              {uploadErrors.map((e) => e.split(":")[0]).join(", ")}
-            </p>
+            <div className="text-sm text-red-600 dark:text-red-400 mb-4">
+            <p>{uploadErrors.length} failed:</p>
+            <ul className="list-disc pl-5">
+              {uploadErrors.map((e, i) => (
+                <li key={i}>{e}</li>
+              ))}
+            </ul>
+          </div>
           )}
 
           {photos.length > 0 && (

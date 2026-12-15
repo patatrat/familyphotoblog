@@ -3,6 +3,7 @@ import { PrismaAdapter } from "@auth/prisma-adapter"
 import Nodemailer from "next-auth/providers/nodemailer"
 import nodemailer from "nodemailer"
 import { db } from "@/lib/db"
+import { allowMagicLinkSend } from "@/lib/rate-limit"
 import type { Role } from "@/generated/prisma/client"
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "https://photos.radomski.co.nz"
@@ -36,6 +37,12 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       async sendVerificationRequest({ identifier: email, url, provider }) {
         const user = await db.user.findUnique({ where: { email } })
         if (!user) return
+
+        // The login form's rate limit doesn't cover direct POSTs to the endpoint above
+        if (!(await allowMagicLinkSend(email))) {
+          console.warn("[auth] magic link send rate limit reached, email not sent")
+          return
+        }
 
         const transport = nodemailer.createTransport(provider.server as Parameters<typeof nodemailer.createTransport>[0])
         await transport.sendMail({
@@ -71,18 +78,16 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       return !!user.name
     },
     async session({ session, user }) {
-      const dbUser = await db.user.findUnique({
-        where: { id: user.id },
-        select: { role: true, approved: true },
-      })
+      // Build this explicitly, never spread `session`: with database sessions it is the
+      // raw row including sessionToken, and /api/auth/session returns it to browser JS.
+      // `user` is the full User row loaded by the adapter, so no extra query is needed.
+      const { id, name, email, image, role, approved } = user as typeof user & {
+        role: Role
+        approved: boolean
+      }
       return {
-        ...session,
-        user: {
-          ...session.user,
-          id: user.id,
-          role: dbUser?.role ?? "USER",
-          approved: dbUser?.approved ?? false,
-        },
+        expires: session.expires,
+        user: { id, name, email, image, role, approved },
       }
     },
   },

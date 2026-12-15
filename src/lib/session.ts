@@ -1,3 +1,4 @@
+import { cache } from "react"
 import { auth } from "@/auth"
 import { redirect } from "next/navigation"
 import type { Session } from "next-auth"
@@ -13,14 +14,18 @@ export type AuthSession = Session & {
   }
 }
 
+// One session lookup per render, however many components (page, nav…) ask for it
+const getSession = cache(() => auth())
+
 export async function requireAuth(): Promise<AuthSession> {
-  const session = await auth()
+  const session = await getSession()
   if (!session?.user) redirect("/login")
   return session as AuthSession
 }
 
 export async function requireAdmin(): Promise<AuthSession> {
-  const session = await requireAuth()
+  // Approval too, not just role: revoking an admin leaves their role in place
+  const session = await requireApproved()
   if (session.user.role !== "ADMIN") redirect("/")
   return session
 }

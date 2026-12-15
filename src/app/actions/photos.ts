@@ -1,8 +1,8 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
-import { del } from "@vercel/blob"
 import { db } from "@/lib/db"
+import { deletePhotos } from "@/lib/delete-content"
 import { requireApproved, requireAdmin } from "@/lib/session"
 
 export async function updatePhotoCaptionAction(
@@ -37,25 +37,26 @@ export async function requestRemovalAction(
   // Only allow removal requests on photos from published events
   if (photo.event.status !== "PUBLISHED") return { error: "Photo not found." }
 
-  // Prevent re-hiding if already hidden (blocks restore-then-immediately-rehide abuse)
+  // One open request per photo. A photo an admin restored can be reported again.
   if (photo.status === "HIDDEN") return { error: "A removal request is already pending for this photo." }
 
   // Hide immediately — removal request is admin's to resolve
-  await db.photo.update({ where: { id: photoId }, data: { status: "HIDDEN" } })
-
-  await db.removalRequest.upsert({
-    where: { photoId },
-    update: {
-      requestedBy: session.user.id,
-      reason: reason.trim() || null,
-      status: "PENDING",
-    },
-    create: {
-      photoId,
-      requestedBy: session.user.id,
-      reason: reason.trim() || null,
-    },
-  })
+  await db.$transaction([
+    db.photo.update({ where: { id: photoId }, data: { status: "HIDDEN" } }),
+    db.removalRequest.upsert({
+      where: { photoId },
+      update: {
+        requestedBy: session.user.id,
+        reason: reason.trim() || null,
+        status: "PENDING",
+      },
+      create: {
+        photoId,
+        requestedBy: session.user.id,
+        reason: reason.trim() || null,
+      },
+    }),
+  ])
 
   revalidatePath(`/events/${photo.eventId}`)
   revalidatePath("/admin")
@@ -70,39 +71,19 @@ export async function resolveRemovalAction(
 
   const request = await db.removalRequest.findUnique({
     where: { id: requestId },
-    include: { photo: true },
+    include: { photo: { select: { eventId: true } } },
   })
   if (!request) return
 
   if (resolution === "delete") {
-    const blobsToDelete = [
-      request.photo.blobUrl,
-      request.photo.thumbnailUrl,
-      request.photo.midSizeUrl,
-    ].filter((url): url is string => url !== null)
-    if (blobsToDelete.length > 0) {
-      try {
-        await del(blobsToDelete)
-      } catch (err) {
-        console.error("[resolveRemoval] blob deletion failed:", err)
-      }
-    }
-    // Delete child records in FK order before removing the photo row
-    await db.reaction.deleteMany({ where: { photoId: request.photoId } })
-    await db.comment.deleteMany({ where: { photoId: request.photoId } })
-    await db.removalRequest.delete({ where: { id: requestId } })
-    await db.photo.delete({ where: { id: request.photoId } })
+    await deletePhotos([request.photoId])
   } else {
-    await db.photo.update({
-      where: { id: request.photoId },
-      data: { status: "VISIBLE" },
-    })
-    await db.removalRequest.update({
-      where: { id: requestId },
-      data: { status: "RESTORED" },
-    })
-    revalidatePath(`/events/${request.photo.eventId}`)
+    await db.$transaction([
+      db.photo.update({ where: { id: request.photoId }, data: { status: "VISIBLE" } }),
+      db.removalRequest.update({ where: { id: requestId }, data: { status: "RESTORED" } }),
+    ])
   }
 
+  revalidatePath(`/events/${request.photo.eventId}`)
   revalidatePath("/admin")
 }

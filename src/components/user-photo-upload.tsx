@@ -80,10 +80,14 @@ export function UserPhotoUpload({ eventId }: { eventId: string }) {
       )}
 
       {errors.length > 0 && (
-        <p className="mt-3 text-sm text-red-600 dark:text-red-400">
-          {errors.length} failed:{" "}
-          {errors.map((e) => e.split(":")[0]).join(", ")}
-        </p>
+        <div className="mt-3 text-sm text-red-600 dark:text-red-400">
+            <p>{errors.length} failed:</p>
+            <ul className="list-disc pl-5">
+              {errors.map((e, i) => (
+                <li key={i}>{e}</li>
+              ))}
+            </ul>
+          </div>
       )}
 
       {submitted > 0 && (
