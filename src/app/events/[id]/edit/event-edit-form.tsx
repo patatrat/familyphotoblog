@@ -14,6 +14,7 @@ import {
 import { updatePhotoCaptionAction } from "@/app/actions/photos"
 import { blobProxy } from "@/lib/blob-url"
 import { usePhotoUpload } from "@/hooks/use-photo-upload"
+import { useTouchReorder } from "@/hooks/use-touch-reorder"
 import Link from "next/link"
 
 type Photo = { id: string; thumbnailUrl: string; caption: string | null }
@@ -39,6 +40,7 @@ export function EventEditForm({ event }: { event: EventData }) {
   const [dragIndex, setDragIndex] = useState<number | null>(null)
   const [dragOver, setDragOver] = useState<number | null>(null)
   const [reorderSaving, setReorderSaving] = useState(false)
+  const [reorderFailed, setReorderFailed] = useState(false)
 
   const { handleUpload, cancel, isUploading, progress, errors: uploadErrors, skipped } = usePhotoUpload(
     event.id,
@@ -108,6 +110,27 @@ export function EventEditForm({ event }: { event: EventData }) {
     setDragOver(null)
   }, [])
 
+  const movePhoto = useCallback(
+    async (from: number, to: number) => {
+      const reordered = [...photos]
+      const [moved] = reordered.splice(from, 1)
+      reordered.splice(to, 0, moved)
+      setPhotos(reordered)
+      setReorderSaving(true)
+      setReorderFailed(false)
+      try {
+        const result = await reorderPhotosAction(event.id, reordered.map((p) => p.id))
+        setReorderFailed(!!result.error)
+      } catch {
+        setReorderFailed(true)
+      }
+      setReorderSaving(false)
+    },
+    [photos, event.id]
+  )
+
+  const { drag: touchDrag, handleProps } = useTouchReorder(movePhoto)
+
   const handlePhotoDrop = useCallback(
     async (e: React.DragEvent, i: number) => {
       e.preventDefault()
@@ -116,16 +139,10 @@ export function EventEditForm({ event }: { event: EventData }) {
         setDragIndex(null)
         return
       }
-      const reordered = [...photos]
-      const [moved] = reordered.splice(dragIndex, 1)
-      reordered.splice(i, 0, moved)
-      setPhotos(reordered)
       setDragIndex(null)
-      setReorderSaving(true)
-      await reorderPhotosAction(event.id, reordered.map((p) => p.id))
-      setReorderSaving(false)
+      await movePhoto(dragIndex, i)
     },
-    [dragIndex, photos, event.id]
+    [dragIndex, movePhoto]
   )
 
   const handlePublish = useCallback(async () => {
@@ -372,8 +389,13 @@ export function EventEditForm({ event }: { event: EventData }) {
             <>
               <div className="flex items-center justify-between mb-2">
                 {photos.length > 1 && (
-                  <p className="pointer-coarse:hidden text-xs text-zinc-400 dark:text-zinc-500">
-                    Drag to reorder
+                  <p className="text-xs text-zinc-400 dark:text-zinc-500">
+                    Drag<span className="hidden pointer-coarse:inline"> the ⠿ handle</span> to reorder
+                  </p>
+                )}
+                {reorderFailed && (
+                  <p className="text-xs text-red-600 dark:text-red-400 ml-auto">
+                    Couldn&apos;t save the new order. Reload the page and try again.
                   </p>
                 )}
                 {reorderSaving && (
@@ -386,11 +408,14 @@ export function EventEditForm({ event }: { event: EventData }) {
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
                 {photos.map((photo, i) => {
                   const isCover = photo.id === featuredPhotoId
-                  const isDragging = dragIndex === i
-                  const isTarget = dragOver === i && dragIndex !== null && dragIndex !== i
+                  const isDragging = dragIndex === i || touchDrag?.from === i
+                  const isTarget =
+                    (dragOver === i && dragIndex !== null && dragIndex !== i) ||
+                    (touchDrag?.over === i && touchDrag.from !== i)
                   return (
                     <div
                       key={photo.id}
+                      data-reorder-index={i}
                       draggable
                       onDragStart={() => handlePhotoDragStart(i)}
                       onDragOver={(e) => handlePhotoDragOver(e, i)}
@@ -407,9 +432,20 @@ export function EventEditForm({ event }: { event: EventData }) {
                           src={blobProxy(photo.thumbnailUrl)}
                           alt={photo.caption ?? "Photo"}
                           loading="lazy"
-                          className="w-full h-full object-cover pointer-events-none"
+                          className="absolute inset-0 w-full h-full object-cover pointer-events-none"
                           draggable={false}
                         />
+
+                        {/* Touch drag handle. The rest of the photo still scrolls the page */}
+                        {photos.length > 1 && (
+                          <div
+                            {...handleProps(i)}
+                            aria-hidden="true"
+                            className="hidden pointer-coarse:flex absolute top-1 left-1 z-10 w-10 h-10 items-center justify-center rounded-full bg-black/60 text-white text-lg touch-none select-none [-webkit-touch-callout:none]"
+                          >
+                            ⠿
+                          </div>
+                        )}
 
                         {/* Cover badge */}
                         {isCover && (
