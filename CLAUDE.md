@@ -139,7 +139,7 @@ Priority scale:
 | E17 | ✓ Edit event details (title, date, description) by creator after submission | P4 | Creators can edit PENDING events via inline form on event page |
 | E18 | ✓ Unpublish / Delete events | P2 | Admin only; delete cascades photos+blobs |
 | E19 | ✓ Creators can open their own pending event from the home page | P2 | |
-| E20 | Only email everyone the first time an event is published | P3 | Unpublishing then republishing sends the emails again |
+| E20 | ✓ Only tell everyone the first time an event is published | P3 | Emails and in-app notifications. `Event.firstPublishedAt`; counts as told even if new event emails were off at the time |
 
 ---
 
@@ -345,6 +345,7 @@ model Event {
   creator         User        @relation(fields: [createdBy], references: [id])
   photos          Photo[]
   tags            EventTag[]
+  firstPublishedAt DateTime? // set once: everyone is told about the event only then
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
 }
@@ -495,7 +496,7 @@ Last reviewed 15 December 2026. Site is live and healthy. The original P1 and P2
 
 ### Remaining work
 In suggested order:
-1. **Remaining P3 features:** A11 (moderator role), PH11 (download photo), E20 (email only on first publish)
+1. **Remaining P3 features:** A11 (moderator role), PH11 (download photo)
 2. P4 features, in the backlog tables above
 
 Routine upkeep, every 2 to 3 months:

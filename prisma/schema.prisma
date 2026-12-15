@@ -111,6 +111,7 @@ model Event {
   photos          Photo[]
   tags            EventTag[]
   notifications   Notification[]
+  firstPublishedAt DateTime?     // set once: everyone is told about the event only then
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
 }
