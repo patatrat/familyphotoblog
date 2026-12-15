@@ -166,7 +166,7 @@ Priority scale:
 | PH16 | Extract location from EXIF before stripping (optional, user opt-in) | P5 | |
 | PH17 | Tag photos | P4 | |
 | PH18 | ✓ Upload photos over Vercel's 4.5 MB limit | P2 | Shrunk in the browser first; errors now show the reason |
-| PH19 | Photo reordering that works on phones | P3 | Uses HTML drag events only, with no touch handling |
+| PH19 | ✓ Photo reordering that works on phones | P3 | Drag handle on touch screens, `src/hooks/use-touch-reorder.ts`; mouse still uses HTML drag events |
 | PH20 | HEIC over 4 MB outside Safari | P4 | Other browsers can't decode HEIC, so users are asked for a JPEG |
 | PH21 | Limit repeat removal requests | P4 | Any user can hide a photo again after an admin restores it |
 
@@ -494,10 +494,9 @@ Last reviewed 15 December 2026. Site is live and healthy. The original P1 and P2
 
 ### Remaining work
 In suggested order:
-1. **Phone usability:** PH19 (touch reordering), roomier photo viewer, tag filters on one row
-2. **Safer testing:** IN21 (Playwright in CI)
-3. **Remaining P3 features:** A11 (moderator role), PH11 (download photo), E20 (email only on first publish)
-4. P4 features, in the backlog tables above
+1. **Safer testing:** IN21 (Playwright in CI)
+2. **Remaining P3 features:** A11 (moderator role), PH11 (download photo), E20 (email only on first publish)
+3. P4 features, in the backlog tables above
 
 Routine upkeep, every 2 to 3 months:
 - Merge dependency updates and run `npm audit`. Dependabot opens security PRs individually, so one `npm update` PR is usually quicker
@@ -506,7 +505,8 @@ Routine upkeep, every 2 to 3 months:
 
 ### Recently completed
 
-**December 2026 review (PRs #59–#78)**
+**December 2026 review (PRs #59–#81)**
+- Phones: header menu, admin and edit controls that relied on hover (#80); touch reordering, full-screen photo viewer with comments on demand, tag filters on one row (#81)
 - Bugs: notification links open the photo, creators can open pending events, tags handle macrons and emoji (#73)
 - Backups: the DB backup had been uploading empty files and reporting success, because of a misnamed secret and a hidden `pg_dump` failure. Now verified, monitored, and test-restored (#59, #64, #71)
 - Security: session token no longer exposed to browser JS; blob proxy enforces visibility; magic link sends capped; mentions only reach approved users; event text length limits (#60). Revoked admins lose access (#70)

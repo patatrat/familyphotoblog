@@ -54,15 +54,18 @@ export function PhotoGrid({
   const [photos, setPhotos] = useState(initial)
   const [index, setIndex] = useState<number | null>(null)
   const [reporting, setReporting] = useState<string | null>(null)
+  const [commentsOpen, setCommentsOpen] = useState(false) // phones only: always shown from lg up
 
   // Links in notifications and emails end in #photo-<id>: open that photo on arrival
   useEffect(() => {
     const id = window.location.hash.match(/^#photo-(.+)$/)?.[1]
     if (!id) return
     const i = initial.findIndex((p) => p.id === id)
+    if (i === -1) return
     // The server never sees the hash, so this can't be the initial state
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (i !== -1) setIndex(i)
+    setIndex(i)
+    setCommentsOpen(true) // these links are about a comment or reaction
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only on arrival
   }, [])
 
@@ -172,6 +175,8 @@ export function PhotoGrid({
           currentUserId={currentUserId}
           isAdmin={isAdmin}
           users={users}
+          commentsOpen={commentsOpen}
+          onToggleComments={() => setCommentsOpen((open) => !open)}
           onClose={close}
           onPrev={prev}
           onNext={next}
@@ -197,6 +202,8 @@ function Lightbox({
   currentUserId,
   isAdmin,
   users,
+  commentsOpen,
+  onToggleComments,
   onClose,
   onPrev,
   onNext,
@@ -208,105 +215,127 @@ function Lightbox({
   currentUserId: string
   isAdmin: boolean
   users: UserSummary[]
+  commentsOpen: boolean
+  onToggleComments: () => void
   onClose: () => void
   onPrev: () => void
   onNext: () => void
   onReport: (photoId: string) => void
 }) {
-  const [touchStart, setTouchStart] = useState<number | null>(null)
+  const touchStart = useRef<{ x: number; y: number } | null>(null)
 
   useEffect(() => { track("photo-view", { photo: photo.id }) }, [photo.id])
 
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    const start = touchStart.current
+    touchStart.current = null
+    // While pinch-zoomed, a swipe moves around the photo
+    if (!start || total < 2 || (window.visualViewport?.scale ?? 1) > 1.05) return
+    const dx = e.changedTouches[0].clientX - start.x
+    const dy = e.changedTouches[0].clientY - start.y
+    if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy)) return
+    if (dx < 0) onNext()
+    else onPrev()
+  }
+
+  // Below lg the photo gets the screen, and comments open on demand: under the photo,
+  // or beside it when the phone is turned sideways
   return (
-    <div className="fixed inset-0 z-50 flex flex-col lg:flex-row">
+    <div
+      className={`fixed inset-0 z-50 flex flex-col lg:flex-row bg-black ${
+        commentsOpen ? "landscape:flex-row" : ""
+      }`}
+    >
       {/* Photo pane */}
-      <div
-        className="relative flex-1 min-h-0 bg-black/95 flex items-center justify-center"
-        onClick={onClose}
-      >
-        <div className="absolute top-4 left-1/2 -translate-x-1/2 text-white/60 text-sm tabular-nums pointer-events-none">
-          {index + 1} / {total}
+      <div className="flex-1 min-w-0 min-h-0 flex flex-col">
+        <div className="shrink-0 flex items-center justify-between h-12 pl-4 pr-1 text-white/70">
+          <span className="text-sm tabular-nums">
+            {index + 1} / {total}
+          </span>
+          <div className="flex items-center">
+            <button
+              onClick={() => onReport(photo.id)}
+              className="p-3 text-white/50 hover:text-white transition-colors"
+              aria-label="Report photo"
+              title="Report this photo"
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+            </svg>
+            </button>
+            <button
+              onClick={onClose}
+              className="p-3 hover:text-white transition-colors"
+              aria-label="Close"
+            >
+              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+            </svg>
+            </button>
+          </div>
         </div>
 
-        <button
-          onClick={onClose}
-          className="absolute top-4 right-4 text-white/70 hover:text-white transition-colors p-2 z-10"
-          aria-label="Close"
-        >
-          <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-          </svg>
-        </button>
-
-        <button
-          onClick={(e) => { e.stopPropagation(); onReport(photo.id) }}
-          className="absolute top-4 right-16 text-white/40 hover:text-white/80 transition-colors p-2 z-10"
-          aria-label="Report photo"
-          title="Report this photo"
-        >
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
-          </svg>
-        </button>
-
-        {total > 1 && (
-          <button
-            onClick={(e) => { e.stopPropagation(); onPrev() }}
-            className="absolute left-3 sm:left-6 text-white/70 hover:text-white transition-colors p-2 z-10"
-            aria-label="Previous photo"
-          >
-            <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-            </svg>
-          </button>
-        )}
-
         <div
-          className="max-w-full max-h-full flex flex-col items-center gap-3 p-4 lg:p-8"
-          onClick={(e) => e.stopPropagation()}
-          onTouchStart={(e) => setTouchStart(e.touches[0].clientX)}
-          onTouchEnd={(e) => {
-            if (touchStart === null) return
-            const delta = e.changedTouches[0].clientX - touchStart
-            if (delta < -50) onNext()
-            else if (delta > 50) onPrev()
-            setTouchStart(null)
+          className="relative flex-1 min-h-0 flex flex-col items-center justify-center gap-2 pb-3 lg:px-16 lg:pb-8"
+          onClick={onClose}
+          onTouchStart={(e) => {
+            touchStart.current =
+              e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null
           }}
+          onTouchEnd={handleTouchEnd}
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             key={photo.id}
             src={blobProxy(photo.midSizeUrl)}
             alt={photo.caption ?? ""}
-            className="max-w-full max-h-[55vh] lg:max-h-[85vh] object-contain rounded"
+            onClick={(e) => e.stopPropagation()}
+            className="min-h-0 max-w-full object-contain"
           />
-          {photo.caption && (
-            <p className="text-white/70 text-sm text-center">{photo.caption}</p>
-          )}
-          <p className="text-white/40 text-xs text-center">Photo by {photo.uploaderName}</p>
-        </div>
+          <div className="shrink-0 px-4 text-center" onClick={(e) => e.stopPropagation()}>
+            {photo.caption && <p className="text-white/80 text-sm">{photo.caption}</p>}
+            <p className="text-white/50 text-xs">Photo by {photo.uploaderName}</p>
+          </div>
 
-        {total > 1 && (
-          <button
-            onClick={(e) => { e.stopPropagation(); onNext() }}
-            className="absolute right-3 sm:right-6 text-white/70 hover:text-white transition-colors p-2 z-10"
-            aria-label="Next photo"
-          >
-            <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          {total > 1 && (
+            <>
+              <button
+                onClick={(e) => { e.stopPropagation(); onPrev() }}
+                className="absolute left-1 lg:left-3 top-1/2 -translate-y-1/2 text-white/70 hover:text-white transition-colors p-2 drop-shadow-[0_0_2px_black]"
+                aria-label="Previous photo"
+              >
+                <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+            </svg>
+              </button>
+              <button
+                onClick={(e) => { e.stopPropagation(); onNext() }}
+                className="absolute right-1 lg:right-3 top-1/2 -translate-y-1/2 text-white/70 hover:text-white transition-colors p-2 drop-shadow-[0_0_2px_black]"
+                aria-label="Next photo"
+              >
+                <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
             </svg>
-          </button>
-        )}
+              </button>
+            </>
+          )}
+        </div>
       </div>
 
       {/* Interaction panel */}
-      <div className="h-64 lg:h-auto lg:w-80 bg-white dark:bg-zinc-900 border-t lg:border-t-0 lg:border-l border-zinc-200 dark:border-zinc-800 flex flex-col overflow-hidden">
+      <div
+        className={`shrink-0 lg:h-auto lg:w-80 ${
+          commentsOpen ? "h-[45dvh] landscape:h-auto landscape:w-80" : ""
+        } bg-white dark:bg-zinc-900 border-t lg:border-t-0 lg:border-l border-zinc-200 dark:border-zinc-800 flex flex-col overflow-hidden`}
+      >
         <InteractionPanel
           key={photo.id}
           photo={photo}
           currentUserId={currentUserId}
           isAdmin={isAdmin}
           users={users}
+          commentsOpen={commentsOpen}
+          onToggleComments={onToggleComments}
         />
       </div>
     </div>
@@ -318,11 +347,15 @@ function InteractionPanel({
   currentUserId,
   isAdmin,
   users,
+  commentsOpen,
+  onToggleComments,
 }: {
   photo: Photo
   currentUserId: string
   isAdmin: boolean
   users: UserSummary[]
+  commentsOpen: boolean
+  onToggleComments: () => void
 }) {
   const [comments, setComments] = useState(photo.comments)
   const [reactions, setReactions] = useState(photo.reactions)
@@ -439,44 +472,57 @@ function InteractionPanel({
 
   return (
     <div className="flex flex-col h-full">
-      {/* Reactions */}
-      <div className="p-3 border-b border-zinc-100 dark:border-zinc-800 flex-shrink-0">
-        <div className="flex flex-wrap gap-1.5">
-          {reactions.map(({ emoji, count, userReacted, users }) => (
-            <div key={emoji} className="relative group/reaction">
-              <button
-                onClick={() => handleReaction(emoji)}
-                className={`flex items-center gap-1 px-2 py-1 pointer-coarse:px-2.5 pointer-coarse:py-2 rounded-full text-sm transition-colors ${
-                  userReacted
-                    ? "bg-blue-100 dark:bg-blue-900/40 border border-blue-300 dark:border-blue-600"
-                    : "bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-200 dark:hover:bg-zinc-700"
-                }`}
-              >
-                <span>{emoji}</span>
-                {count > 0 && (
-                  <span className="text-xs text-zinc-600 dark:text-zinc-300 font-medium">{count}</span>
-                )}
-              </button>
+      {/* Reactions, and on phones the button that opens the comments */}
+      <div className="p-2 lg:p-3 border-b border-zinc-100 dark:border-zinc-800 flex-shrink-0">
+        <div className="flex items-center gap-2">
+          <div className="flex flex-1 min-w-0 gap-1.5 max-lg:overflow-x-auto [scrollbar-width:none] lg:flex-wrap">
+            {reactions.map(({ emoji, count, userReacted, users }) => (
+              <div key={emoji} className="relative shrink-0 group/reaction">
+                <button
+                  onClick={() => handleReaction(emoji)}
+                  className={`flex items-center gap-1 px-2 py-1 pointer-coarse:px-2.5 pointer-coarse:py-2 rounded-full text-sm transition-colors ${
+                    userReacted
+                      ? "bg-blue-100 dark:bg-blue-900/40 border border-blue-300 dark:border-blue-600"
+                      : "bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-200 dark:hover:bg-zinc-700"
+                  }`}
+                >
+                  <span>{emoji}</span>
+                  {count > 0 && (
+                    <span className="text-xs text-zinc-600 dark:text-zinc-300 font-medium">{count}</span>
+                  )}
+                </button>
 
-              {users.length > 0 && (
-                <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 z-20 pointer-events-none opacity-0 group-hover/reaction:opacity-100 transition-opacity duration-150">
-                  <div className="bg-zinc-900 dark:bg-zinc-700 text-white text-xs rounded-md px-2 py-1 whitespace-nowrap shadow-lg max-w-[180px]">
-                    <span className="block truncate">
-                      {users.slice(0, 5).join(", ")}
-                      {users.length > 5 && ` +${users.length - 5} more`}
-                    </span>
+                {users.length > 0 && (
+                  <div className="max-lg:hidden absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 z-20 pointer-events-none opacity-0 group-hover/reaction:opacity-100 transition-opacity duration-150">
+                    <div className="bg-zinc-900 dark:bg-zinc-700 text-white text-xs rounded-md px-2 py-1 whitespace-nowrap shadow-lg max-w-[180px]">
+                      <span className="block truncate">
+                        {users.slice(0, 5).join(", ")}
+                        {users.length > 5 && ` +${users.length - 5} more`}
+                      </span>
+                    </div>
+                    <div className="w-2 h-1.5 mx-auto overflow-hidden">
+                      <div className="w-2 h-2 bg-zinc-900 dark:bg-zinc-700 rotate-45 translate-y-[-50%] mx-auto" />
+                    </div>
                   </div>
-                  <div className="w-2 h-1.5 mx-auto overflow-hidden">
-                    <div className="w-2 h-2 bg-zinc-900 dark:bg-zinc-700 rotate-45 translate-y-[-50%] mx-auto" />
-                  </div>
-                </div>
-              )}
-            </div>
-          ))}
+                )}
+              </div>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={onToggleComments}
+            aria-expanded={commentsOpen}
+            aria-label={`${commentsOpen ? "Hide" : "Show"} comments (${comments.length})`}
+            className={`lg:hidden shrink-0 flex items-center gap-1 px-2.5 py-2 rounded-full text-sm border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 ${
+              commentsOpen ? "bg-zinc-200 dark:bg-zinc-700" : ""
+            }`}
+          >
+            💬 {comments.length}
+          </button>
         </div>
         {/* Touch screens can't hover to see who reacted */}
         {reactions.some((r) => r.users.length > 0) && (
-          <p className="hidden pointer-coarse:block mt-2 text-xs text-zinc-500 dark:text-zinc-400 truncate">
+          <p className={`hidden ${commentsOpen ? "max-lg:block" : ""} lg:pointer-coarse:block mt-2 text-xs text-zinc-500 dark:text-zinc-400 truncate`}>
             {reactions
               .filter((r) => r.users.length > 0)
               .map((r) => `${r.emoji} ${r.users.join(", ")}`)
@@ -486,7 +532,7 @@ function InteractionPanel({
       </div>
 
       {/* Comments list */}
-      <div className="flex-1 overflow-y-auto min-h-0 p-3 space-y-3">
+      <div className={`${commentsOpen ? "" : "max-lg:hidden"} flex-1 overflow-y-auto min-h-0 p-3 space-y-3`}>
         {comments.length === 0 && (
           <p className="text-xs text-zinc-400 dark:text-zinc-500 text-center py-4">
             No comments yet
@@ -524,7 +570,10 @@ function InteractionPanel({
       </div>
 
       {/* Add comment */}
-      <form onSubmit={handleAddComment} className="p-3 border-t border-zinc-100 dark:border-zinc-800 flex-shrink-0">
+      <form
+        onSubmit={handleAddComment}
+        className={`${commentsOpen ? "" : "max-lg:hidden"} p-3 border-t border-zinc-100 dark:border-zinc-800 flex-shrink-0`}
+      >
         {commentError && (
           <p className="text-xs text-red-500 mb-2">{commentError}</p>
         )}

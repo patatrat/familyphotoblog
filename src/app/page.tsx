@@ -67,10 +67,10 @@ export default async function HomePage({
 
         {/* Tag filter bar */}
         {allTags.length > 0 && (
-          <div className="flex flex-wrap gap-2 mb-8">
+          <div className="flex md:flex-wrap gap-2 mb-8 max-md:-mx-4 max-md:px-4 max-md:overflow-x-auto [scrollbar-width:none]">
             <Link
               href="/"
-              className={`px-3 py-1 pointer-coarse:py-2 rounded-full text-sm transition-colors ${
+              className={`max-md:-order-2 shrink-0 px-3 py-1 pointer-coarse:py-2 rounded-full text-sm transition-colors ${
                 !tag
                   ? "bg-zinc-900 dark:bg-zinc-50 text-white dark:text-zinc-900"
                   : "bg-white dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700 hover:border-zinc-400 dark:hover:border-zinc-500"
@@ -82,9 +82,9 @@ export default async function HomePage({
               <Link
                 key={t.id}
                 href={`/?tag=${encodeURIComponent(t.slug)}`}
-                className={`px-3 py-1 pointer-coarse:py-2 rounded-full text-sm transition-colors ${
+                className={`shrink-0 whitespace-nowrap px-3 py-1 pointer-coarse:py-2 rounded-full text-sm transition-colors ${
                   tag === t.slug
-                    ? "bg-zinc-900 dark:bg-zinc-50 text-white dark:text-zinc-900"
+                    ? "max-md:-order-1 bg-zinc-900 dark:bg-zinc-50 text-white dark:text-zinc-900"
                     : "bg-white dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700 hover:border-zinc-400 dark:hover:border-zinc-500"
                 }`}
               >
