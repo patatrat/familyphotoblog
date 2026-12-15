@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useRef, useState } from "react"
+import { track } from "@/lib/analytics"
 import { buildUploadForm } from "@/lib/prepare-upload"
 
 const CONCURRENCY = 3
@@ -36,6 +37,7 @@ export function usePhotoUpload(
       setSkipped(0)
 
       let index = 0
+      let uploadedCount = 0
       let skippedCount = 0
       const collected: string[] = []
 
@@ -72,6 +74,7 @@ export function usePhotoUpload(
               if (data.duplicate) {
                 skippedCount++
               } else {
+                uploadedCount++
                 onSuccess?.(data)
               }
             }
@@ -92,6 +95,11 @@ export function usePhotoUpload(
         setErrors(collected)
         setProgress(null)
         setSkipped(skippedCount)
+        track("photo-upload", {
+          uploaded: uploadedCount,
+          duplicates: skippedCount,
+          failed: collected.length,
+        })
       })
     },
     [eventId, onSuccess]

@@ -3,9 +3,12 @@
 import { useActionState } from "react"
 import Link from "next/link"
 import { loginAction } from "@/app/actions/auth"
+import { trackOnRedirect } from "@/lib/analytics"
+
+const trackedLogin = trackOnRedirect(loginAction, "login-request")
 
 export default function LoginPage() {
-  const [state, action, pending] = useActionState(loginAction, undefined)
+  const [state, action, pending] = useActionState(trackedLogin, undefined)
 
   return (
     <>
