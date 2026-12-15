@@ -81,7 +81,7 @@ export default async function HomePage({
             {allTags.map((t) => (
               <Link
                 key={t.id}
-                href={`/?tag=${t.slug}`}
+                href={`/?tag=${encodeURIComponent(t.slug)}`}
                 className={`px-3 py-1 rounded-full text-sm transition-colors ${
                   tag === t.slug
                     ? "bg-zinc-900 dark:bg-zinc-50 text-white dark:text-zinc-900"
@@ -153,7 +153,7 @@ function EventGrid({
           href={isDraft ? `/events/${event.id}/edit` : `/events/${event.id}`}
           className={`group block bg-white dark:bg-zinc-900 rounded-xl overflow-hidden border transition-colors ${
             isPending
-              ? "border-amber-200 dark:border-amber-800 hover:border-amber-300 dark:hover:border-amber-700 pointer-events-none"
+              ? "border-amber-200 dark:border-amber-800 hover:border-amber-300 dark:hover:border-amber-700"
               : "border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700"
           }`}
         >

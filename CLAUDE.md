@@ -132,7 +132,7 @@ Priority scale:
 | E16 | Restrict event visibility to specific users or groups | P4 | |
 | E17 | ✓ Edit event details (title, date, description) by creator after submission | P4 | Creators can edit PENDING events via inline form on event page |
 | E18 | ✓ Unpublish / Delete events | P2 | Admin only; delete cascades photos+blobs |
-| E19 | Bug: creators can't open their own pending event | P2 | Home page card has `pointer-events-none`, so the E17 edit form can't be reached from it |
+| E19 | ✓ Creators can open their own pending event from the home page | P2 | |
 | E20 | Only email everyone the first time an event is published | P3 | Unpublishing then republishing sends the emails again |
 
 ---
@@ -182,7 +182,7 @@ Priority scale:
 | CR11 | Email notification to submitter when their event is approved or rejected | P4 | |
 | CR12 | ✓ In app notifications, displaying reactions, tags, comment mentions | P4 | Bell icon in nav; NEW_EVENT, MENTION, REACTION; mark-all-read |
 | CR13 | Report comment | P4 | |
-| CR14 | Bug: notification and email links don't open the photo | P2 | Links end in `#photo-<id>` but nothing handles it, so they only open the event |
+| CR14 | ✓ Notification and email links open the photo | P2 | `PhotoGrid` opens the photo named in `#photo-<id>` |
 
 ---
 
@@ -223,7 +223,7 @@ Priority scale:
 | TG3 | ✓ Users suggest tags on others' events | P4 | |
 | TG4 | Tag photos | P4 | |
 | TG5 | Tag people (users) in photos | P4 | |
-| TG6 | Bug: tag slugs drop non-English characters | P2 | "Māori" becomes `m-ori`; emoji or symbol-only tags all get an empty slug and merge into one tag (`toSlug` in `src/lib/tags.ts`) |
+| TG6 | ✓ Tag slugs handle macrons, other scripts and emoji | P2 | `src/lib/tag-slug.ts`, shared by server and browser |
 | TG7 | Remove a tag from the event page; cap tags per event | P4 | Users can add tags but only admins can remove them, via the edit form |
 
 ---
@@ -484,12 +484,11 @@ Last reviewed 15 December 2026. Site is live and healthy. The original P1 and P2
 
 ### Remaining work
 In suggested order:
-1. **Bugs:** CR14 (notification links), E19 (pending events can't be opened), TG6 (tag slugs)
-2. **Backups:** IN18 (restore photo files), IN19 (expire old dumps)
-3. **Phone usability:** PH19 (touch reordering), UI7 (UI/UX review)
-4. **Safer testing:** IN20 (preview database), then IN21 (Playwright in CI)
-5. **Remaining P3 features:** A11 (moderator role), PH11 (download photo), E20 (email only on first publish)
-6. P4 features, in the backlog tables above
+1. **Backups:** IN18 (restore photo files), IN19 (expire old dumps)
+2. **Phone usability:** PH19 (touch reordering), UI7 (UI/UX review)
+3. **Safer testing:** IN20 (preview database), then IN21 (Playwright in CI)
+4. **Remaining P3 features:** A11 (moderator role), PH11 (download photo), E20 (email only on first publish)
+5. P4 features, in the backlog tables above
 
 Routine upkeep, every 2 to 3 months:
 - Merge dependency updates and run `npm audit`. Dependabot opens security PRs individually, so one `npm update` PR is usually quicker
@@ -499,6 +498,7 @@ Routine upkeep, every 2 to 3 months:
 ### Recently completed
 
 **December 2026 review (PRs #59–#71)**
+- Bugs: notification links open the photo, creators can open pending events, tags handle macrons and emoji
 - Backups: the DB backup had been uploading empty files and reporting success, because of a misnamed secret and a hidden `pg_dump` failure. Now verified, monitored, and test-restored (#59, #64, #71)
 - Security: session token no longer exposed to browser JS; blob proxy enforces visibility; magic link sends capped; mentions only reach approved users; event text length limits (#60). Revoked admins lose access (#70)
 - Dependencies: 42 flagged packages (5 critical) down to 11 (0 critical); Vite CVE-2026-140097 patched (#59, #61); GitHub Actions updated (#44)

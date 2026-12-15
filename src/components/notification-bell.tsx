@@ -49,6 +49,19 @@ function notificationHref(n: NotificationItem): string {
   return "/"
 }
 
+/**
+ * A link to a photo on the page you're already on only changes the #hash, which
+ * doesn't load anything. Reload so the photo opens with its latest comments.
+ */
+function reloadIfSamePage(e: React.MouseEvent<HTMLAnchorElement>) {
+  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return // opening in a new tab
+  const { hash, pathname } = e.currentTarget
+  if (!hash || pathname !== window.location.pathname) return
+  e.preventDefault()
+  window.location.hash = hash
+  window.location.reload()
+}
+
 export function NotificationBell({ initialUnread }: { initialUnread: number }) {
   const [open, setOpen] = useState(false)
   const [unread, setUnread] = useState(initialUnread)
@@ -126,7 +139,10 @@ export function NotificationBell({ initialUnread }: { initialUnread: number }) {
                   <a
                     key={n.id}
                     href={notificationHref(n)}
-                    onClick={() => setOpen(false)}
+                    onClick={(e) => {
+                      setOpen(false)
+                      reloadIfSamePage(e)
+                    }}
                     className={`flex items-start gap-3 px-4 py-3 hover:bg-zinc-50 dark:hover:bg-zinc-800/50 transition-colors border-b border-zinc-100 dark:border-zinc-800/50 last:border-0 ${
                       !n.read ? "bg-blue-50/50 dark:bg-blue-950/20" : ""
                     }`}
