@@ -58,6 +58,7 @@ export const proxy = auth(function proxy(req: NextRequest & { auth: unknown }) {
 export const config = {
   matcher: [
     // api/blob checks the session itself; running this too would double the lookups per photo
-    "/((?!api/auth|api/blob$|_next/static|_next/image|favicon.ico|.*\\.png$).*)",
+    // Browsers fetch the manifest without a login, so it mustn't redirect
+    "/((?!api/auth|manifest\\.webmanifest$|api/blob$|_next/static|_next/image|favicon.ico|.*\\.png$).*)",
   ],
 }

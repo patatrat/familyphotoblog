@@ -55,13 +55,17 @@ export async function checkRateLimit(
   return { limited: false }
 }
 
+/** Caps magic link emails per address, however the send was triggered. */
+export const allowMagicLinkSend = (email: string) => allowAttempt(`send:${email}`)
+
+/** Caps guesses at the 6-digit login code, which is short enough to guess otherwise. */
+export const allowCodeAttempt = (email: string) => allowAttempt(`code:${email}`)
+
 /**
- * Caps magic link emails per address, however the send was triggered.
  * Counted separately from checkRateLimit so a form login isn't counted twice.
  * Records first, then counts, so concurrent requests can't all slip under the limit.
  */
-export async function allowMagicLinkSend(email: string): Promise<boolean> {
-  const identifier = `send:${email}`
+async function allowAttempt(identifier: string): Promise<boolean> {
   const { id } = await db.magicLinkRequest.create({ data: { identifier } })
   const count = await db.magicLinkRequest.count({
     where: { identifier, createdAt: { gte: new Date(Date.now() - WINDOW_MS) } },

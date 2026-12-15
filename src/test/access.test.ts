@@ -15,7 +15,7 @@ const APPROVED_ONLY = [
   "toggleReactionAction", "requestRemovalAction", "updateAccountAction",
   "getNotificationsAction", "getUnreadCountAction", "markAllReadAction",
 ]
-const PUBLIC = ["loginAction", "signupAction", "logoutAction"]
+const PUBLIC = ["loginAction", "signupAction", "verifyCodeAction", "logoutAction"]
 
 const state = vi.hoisted(() => ({
   session: null as unknown,

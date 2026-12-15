@@ -94,6 +94,8 @@ export async function sendApprovedEmail(recipient: { email: string; name: string
         APP_URL,
         ``,
         `If you're asked to log in, enter this email address and we'll send you a link. There's no password.`,
+        ``,
+        `How it all works, including putting it on your phone: ${APP_URL}/help`,
       ].join("\n"),
       html: `
 <!DOCTYPE html>
@@ -108,6 +110,9 @@ export async function sendApprovedEmail(recipient: { email: string; name: string
   </p>
   <p style="font-size: 14px; color: #52525b; margin-top: 24px;">
     If you're asked to log in, enter this email address and we'll send you a link. There's no password.
+  </p>
+  <p style="font-size: 14px;">
+    <a href="${APP_URL}/help" style="color: #52525b;">How it all works, including putting it on your phone</a>
   </p>
 </body>
 </html>`,
