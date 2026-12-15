@@ -271,6 +271,7 @@ Priority scale:
 | UI6 | Pull-to-refresh on mobile | P4 | |
 | UI7 | ✓ Phone usability review | P3 | December 2026. Controls must not depend on hover: use Tailwind's `pointer-coarse:` to show them on touch screens |
 | UI8 | Mobile web app: IOS and Andriod | P4 | |
+| UI9 | Help page, and a word on the ⚠ report button | P4 | One short page linked from the menu and the approval email: no passwords, approval of photos and events, @mentions, the report button hides photos straight away, email settings, adding to the home screen. Agree the wording with the owner first |
 
 ---
 
