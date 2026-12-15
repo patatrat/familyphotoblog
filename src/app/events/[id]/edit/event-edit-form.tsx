@@ -129,7 +129,8 @@ export function EventEditForm({ event }: { event: EventData }) {
     [photos, event.id]
   )
 
-  const { drag: touchDrag, handleProps } = useTouchReorder(movePhoto)
+  const { drag: touchDrag, listRef, ghostRef } = useTouchReorder(movePhoto)
+  const [hasMouse, setHasMouse] = useState(false)
 
   const handlePhotoDrop = useCallback(
     async (e: React.DragEvent, i: number) => {
@@ -390,7 +391,10 @@ export function EventEditForm({ event }: { event: EventData }) {
               <div className="flex items-center justify-between mb-2">
                 {photos.length > 1 && (
                   <p className="text-xs text-zinc-400 dark:text-zinc-500">
-                    Drag<span className="hidden pointer-coarse:inline"> the ⠿ handle</span> to reorder
+                    <span className="pointer-coarse:hidden">Drag to reorder</span>
+                    <span className="hidden pointer-coarse:inline">
+                      Hold a photo, then drag to reorder
+                    </span>
                   </p>
                 )}
                 {reorderFailed && (
@@ -405,7 +409,20 @@ export function EventEditForm({ event }: { event: EventData }) {
                 )}
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+              {touchDrag && (
+                <div
+                  ref={ghostRef}
+                  aria-hidden="true"
+                  className="fixed top-0 left-0 z-50 w-28 h-28 rounded-lg bg-cover bg-center shadow-2xl ring-2 ring-white pointer-events-none"
+                  style={{ backgroundImage: `url("${blobProxy(photos[touchDrag.from].thumbnailUrl)}")` }}
+                />
+              )}
+
+              <div
+                ref={listRef}
+                onPointerOver={(e) => setHasMouse(e.pointerType === "mouse")}
+                className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3"
+              >
                 {photos.map((photo, i) => {
                   const isCover = photo.id === featuredPhotoId
                   const isDragging = dragIndex === i || touchDrag?.from === i
@@ -416,7 +433,7 @@ export function EventEditForm({ event }: { event: EventData }) {
                     <div
                       key={photo.id}
                       data-reorder-index={i}
-                      draggable
+                      draggable={hasMouse}
                       onDragStart={() => handlePhotoDragStart(i)}
                       onDragOver={(e) => handlePhotoDragOver(e, i)}
                       onDrop={(e) => handlePhotoDrop(e, i)}
@@ -426,7 +443,7 @@ export function EventEditForm({ event }: { event: EventData }) {
                       } ${isTarget ? "ring-2 ring-blue-500" : ""}`}
                     >
                       {/* Thumbnail */}
-                      <div className="relative aspect-square">
+                      <div className="relative aspect-square select-none [-webkit-touch-callout:none]">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
                           src={blobProxy(photo.thumbnailUrl)}
@@ -436,12 +453,12 @@ export function EventEditForm({ event }: { event: EventData }) {
                           draggable={false}
                         />
 
-                        {/* Touch drag handle. The rest of the photo still scrolls the page */}
+                        {/* Picks the photo up straight away. Elsewhere on it, press and hold */}
                         {photos.length > 1 && (
                           <div
-                            {...handleProps(i)}
+                            data-reorder-handle
                             aria-hidden="true"
-                            className="hidden pointer-coarse:flex absolute top-1 left-1 z-10 w-10 h-10 items-center justify-center rounded-full bg-black/60 text-white text-lg touch-none select-none [-webkit-touch-callout:none]"
+                            className="hidden pointer-coarse:flex absolute top-1 left-1 z-10 w-10 h-10 items-center justify-center rounded-full bg-black/60 text-white text-lg touch-none"
                           >
                             ⠿
                           </div>
