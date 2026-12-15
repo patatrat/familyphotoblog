@@ -23,13 +23,18 @@ export function signedInAs(user: "admin" | "member" | "leaver") {
   }
 }
 
+/** Emails sent to this address so far, oldest first. */
+export async function emailsTo(address: string, containing: string): Promise<string[]> {
+  const emails: { to: string; text: string }[] = await (await fetch(`${SERVICES_URL}/emails`)).json()
+  return emails.filter((e) => e.to === address && e.text.includes(containing)).map((e) => e.text)
+}
+
 /** Wait for an email to arrive and return its contents. */
 export async function emailTo(address: string, containing: string): Promise<string> {
   let found: string | undefined
   await expect
     .poll(async () => {
-      const emails: { to: string; text: string }[] = await (await fetch(`${SERVICES_URL}/emails`)).json()
-      found = emails.findLast((e) => e.to === address && e.text.includes(containing))?.text
+      found = (await emailsTo(address, containing)).at(-1)
       return !!found
     }, { message: `email to ${address} containing "${containing}"` })
     .toBe(true)

@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test"
-import { emailTo, expectPhotoShown, photoFile, signedInAs } from "../helpers"
+import { emailsTo, emailTo, expectPhotoShown, photoFile, signedInAs } from "../helpers"
 
 test.describe("as an admin", () => {
   test.use(signedInAs("admin"))
@@ -33,6 +33,14 @@ test.describe("as an admin", () => {
     await page.getByRole("button", { name: "Publish", exact: true }).click()
     await expect(page.getByText("Published")).toBeVisible()
     await emailTo("member@example.com", title)
+
+    // Publishing again after a fix doesn't tell everyone twice
+    await page.getByRole("button", { name: "Unpublish" }).click()
+    await expect(page.getByRole("heading", { name: "Edit draft" })).toBeVisible()
+    await page.getByRole("button", { name: "Publish", exact: true }).click()
+    await expect(page.getByText("Published")).toBeVisible()
+    await page.waitForTimeout(1000) // long enough for a second email to have arrived
+    expect(await emailsTo("member@example.com", title)).toHaveLength(1)
 
     await member.goto("/")
     await member.getByRole("link", { name: title }).click()

@@ -149,10 +149,17 @@ export async function publishEventAction(eventId: string): Promise<void> {
     where: { id: eventId },
     data: { status: "PUBLISHED" },
   })
+  // Only matches the first time, so publishing again after a fix doesn't tell everyone twice
+  const { count: firstTime } = await db.event.updateMany({
+    where: { id: eventId, firstPublishedAt: null },
+    data: { firstPublishedAt: new Date() },
+  })
 
   revalidatePath("/")
   revalidatePath(`/events/${eventId}`)
   revalidatePath(`/events/${eventId}/edit`)
+
+  if (!firstTime) return
 
   // after() responds immediately but keeps the function alive until these finish;
   // a bare unawaited promise can be frozen mid-send once the response has gone out
