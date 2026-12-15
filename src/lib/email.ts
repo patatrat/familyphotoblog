@@ -80,6 +80,43 @@ export async function sendNewEventEmails(
   }
 }
 
+export async function sendApprovedEmail(recipient: { email: string; name: string }): Promise<void> {
+  try {
+    await transport.sendMail({
+      from: process.env.EMAIL_FROM,
+      to: recipient.email,
+      subject: "You can now see the family photos",
+      text: [
+        `Hi ${recipient.name},`,
+        ``,
+        `Your account has been approved, so you can now see the family photos:`,
+        ``,
+        APP_URL,
+        ``,
+        `If you're asked to log in, enter this email address and we'll send you a link. There's no password.`,
+      ].join("\n"),
+      html: `
+<!DOCTYPE html>
+<html>
+<body style="font-family: Arial, sans-serif; color: #18181b; max-width: 480px; margin: 0 auto; padding: 24px;">
+  <p style="font-size: 15px;">Hi ${escHtml(recipient.name)},</p>
+  <p style="font-size: 15px;">Your account has been approved, so you can now see the family photos.</p>
+  <p style="margin-top: 24px;">
+    <a href="${APP_URL}" style="background: #18181b; color: #fff; padding: 10px 20px; border-radius: 8px; text-decoration: none; font-size: 14px; font-weight: 600;">
+      See the photos →
+    </a>
+  </p>
+  <p style="font-size: 14px; color: #52525b; margin-top: 24px;">
+    If you're asked to log in, enter this email address and we'll send you a link. There's no password.
+  </p>
+</body>
+</html>`,
+    })
+  } catch (err) {
+    console.error("[email] Failed to send approval email:", err)
+  }
+}
+
 export async function sendMentionEmail(
   recipient: { email: string; name: string },
   actor: { name: string },
