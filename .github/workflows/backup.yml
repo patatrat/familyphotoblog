@@ -28,16 +28,26 @@ jobs:
           DUMP="${RUNNER_TEMP}/photos-${DATE}.dump"
           pg_dump "$DATABASE_DIRECT_URL" --format=custom --no-password --file="$DUMP"
 
-          TABLES=$(pg_restore --list "$DUMP" | grep -c "TABLE DATA" || true)
-          if [ "$TABLES" -eq 0 ]; then
-            echo "::error::Dump contains no table data."
-            exit 1
-          fi
+          # Compare rows in the dump with the live database. This repo's logs are public,
+          # so report only whether they match, never the counts.
+          for TABLE in User Event Photo; do
+            DUMPED=$(pg_restore --data-only --table="$TABLE" --file=- "$DUMP" \
+              | awk '/^COPY /{on=1;next} /^\\\.$/{on=0} on{n++} END{print n+0}')
+            LIVE=$(psql "$DATABASE_DIRECT_URL" --no-password -XAtc "SELECT count(*) FROM \"$TABLE\"")
+            if [ "$DUMPED" -eq 0 ]; then
+              echo "::error::Dump has no $TABLE rows, refusing to upload it."
+              exit 1
+            elif [ "$DUMPED" -ne "$LIVE" ]; then
+              echo "::warning::$TABLE row count differs from the live database (it may have changed mid-backup)."
+            else
+              echo "$TABLE: row count matches the live database"
+            fi
+          done
 
           aws s3 cp "$DUMP" \
             "s3://${BACKUP_S3_BUCKET}/db/photos-${DATE}.dump" \
             --storage-class STANDARD_IA
-          echo "DB backup complete: photos-${DATE}.dump (${TABLES} tables, $(stat -c %s "$DUMP") bytes)"
+          echo "DB backup complete: photos-${DATE}.dump ($(stat -c %s "$DUMP") bytes)"
         env:
           DATABASE_DIRECT_URL: ${{ secrets.BACKUP_DATABASE_DIRECT_URL }}
           BACKUP_S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
