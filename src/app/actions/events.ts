@@ -5,6 +5,7 @@ import { redirect } from "next/navigation"
 import { after } from "next/server"
 import { db } from "@/lib/db"
 import { deleteEvent, deletePhotos } from "@/lib/delete-content"
+import { HAS_JOINED } from "@/lib/members"
 import { requireApproved, requireAdmin } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { setEventTags } from "@/lib/tags"
@@ -111,10 +112,10 @@ export async function updateEventAction(
   return undefined
 }
 
-/** In-app NEW_EVENT notifications for all approved users except the publisher. */
+/** In-app NEW_EVENT notifications for everyone who has joined, except the publisher. */
 async function notifyNewEvent(eventId: string, publisherId: string): Promise<void> {
   const users = await db.user.findMany({
-    where: { approved: true, NOT: { id: publisherId } },
+    where: { ...HAS_JOINED, NOT: { id: publisherId } },
     select: { id: true },
   })
   await db.notification.createMany({
@@ -136,7 +137,7 @@ async function emailNewEvent(
   if (!settings.eventEmailsEnabled) return
 
   const recipients = await db.user.findMany({
-    where: { approved: true, emailNewEvents: true, NOT: { id: publisherId } },
+    where: { ...HAS_JOINED, emailNewEvents: true, NOT: { id: publisherId } },
     select: { email: true, name: true },
   })
   await sendNewEventEmails(event, recipients)

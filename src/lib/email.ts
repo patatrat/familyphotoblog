@@ -177,6 +177,67 @@ export async function sendApprovedEmail(recipient: { email: string; name: string
   }
 }
 
+/** Tell someone whether the event or photos they submitted were accepted. */
+export async function sendDecisionEmail(
+  recipient: { email: string; name: string },
+  {
+    approved,
+    event,
+    photoCount,
+    adminName,
+  }: {
+    approved: boolean
+    event: { id: string; title: string }
+    photoCount?: number // left out when it's the event itself that was decided
+    adminName: string
+  }
+): Promise<void> {
+  const title = `"${event.title}"`
+  const photos = photoCount === 1 ? "photo" : `${photoCount} photos`
+  const were = photoCount === 1 ? "was" : "were"
+  const ask = `If you'd like to know why, ask ${adminName}.`
+
+  let subject: string
+  let message: string
+  if (photoCount === undefined) {
+    subject = approved ? `Your event ${title} was approved` : `Your event ${title} wasn't added`
+    message = approved
+      ? `Thanks for adding ${title}. It's been approved, and everyone will be able to see it once it's published.`
+      : `Thanks for suggesting ${title}. It wasn't added to the site this time. ${ask}`
+  } else {
+    subject = approved ? `Your ${photos} ${were} added to ${title}` : `Your ${photos} ${were}n't added to ${title}`
+    message = approved
+      ? `Thanks for sharing. Your ${photos} ${were} added to ${title}, where everyone can see ${photoCount === 1 ? "it" : "them"}.`
+      : `Thanks for sharing. Your ${photos} for ${title} ${were}n't added this time. ${ask}`
+  }
+  // A rejected event is gone, so there's nothing to link to
+  const url = approved || photoCount !== undefined ? `${APP_URL}/events/${event.id}` : null
+
+  try {
+    await transport.sendMail({
+      from: process.env.EMAIL_FROM,
+      to: recipient.email,
+      subject,
+      text: [`Hi ${recipient.name},`, message, url && `See the event: ${url}`].filter(Boolean).join("\n\n"),
+      html: `
+<!DOCTYPE html>
+<html>
+<body style="font-family: Arial, sans-serif; color: #18181b; max-width: 480px; margin: 0 auto; padding: 24px;">
+  <p style="font-size: 15px;">Hi ${escHtml(recipient.name)},</p>
+  <p style="font-size: 15px;">${escHtml(message)}</p>
+  ${url ? `<p style="margin-top: 24px;">
+    <a href="${url}" style="background: #18181b; color: #fff; padding: 10px 20px; border-radius: 8px; text-decoration: none; font-size: 14px; font-weight: 600;">
+      See the event →
+    </a>
+  </p>` : ""}
+</body>
+</html>`,
+    })
+  } catch (err) {
+    console.error("[email] Failed to send decision email:", err)
+  }
+}
+
 export async function sendMentionEmail(
   recipient: { email: string; name: string },
   actor: { name: string },

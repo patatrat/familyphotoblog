@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache"
 import { after } from "next/server"
 import { db } from "@/lib/db"
+import { HAS_JOINED } from "@/lib/members"
 import { requireApproved, requireAdmin } from "@/lib/session"
 import { sendMentionEmail } from "@/lib/email"
 import { EMOJIS } from "@/lib/emojis"
@@ -50,13 +51,13 @@ export async function addCommentAction(
 
   const mentions = parseMentions(trimmed)
   if (mentions.length > 0) {
-    // Deduplicate by userId, exclude self-mentions, and keep only approved users —
+    // Deduplicate by userId, exclude self-mentions, and keep only people who have joined —
     // the markup is client-supplied, so an invalid id would fail the FK insert
     const candidateIds = [...new Set(mentions.map((m) => m.userId))].filter(
       (id) => id !== session.user.id
     )
     const uniqueMentionedIds = (
-      await db.user.findMany({ where: { id: { in: candidateIds }, approved: true }, select: { id: true } })
+      await db.user.findMany({ where: { id: { in: candidateIds }, ...HAS_JOINED }, select: { id: true } })
     ).map((u) => u.id)
 
     if (uniqueMentionedIds.length > 0) {

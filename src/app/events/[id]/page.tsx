@@ -1,4 +1,5 @@
 import { requireApproved } from "@/lib/session"
+import { HAS_JOINED } from "@/lib/members"
 import { getSettings } from "@/lib/settings"
 import { db } from "@/lib/db"
 import { EventName } from "@/components/analytics"
@@ -21,7 +22,7 @@ export default async function EventPage({
   const isAdmin = session.user.role === "ADMIN"
   const settings = await getSettings()
 
-  const [event, approvedUsers] = await Promise.all([
+  const [event, members] = await Promise.all([
     db.event.findUnique({
       where: { id },
       include: {
@@ -42,7 +43,7 @@ export default async function EventPage({
       },
     }),
     db.user.findMany({
-      where: { approved: true },
+      where: HAS_JOINED,
       select: { id: true, name: true },
       orderBy: { name: "asc" },
     }),
@@ -171,7 +172,7 @@ export default async function EventPage({
             photos={photos}
             currentUserId={session.user.id}
             isAdmin={isAdmin}
-            users={approvedUsers}
+            users={members}
           />
         )}
 

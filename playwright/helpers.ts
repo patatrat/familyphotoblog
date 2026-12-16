@@ -3,7 +3,7 @@ import sharp from "sharp"
 import { APP_URL, SERVICES_URL } from "./ports.mjs"
 
 /** Start already logged in. Use as `test.use(signedInAs("admin"))`. */
-export function signedInAs(user: "admin" | "member" | "leaver") {
+export function signedInAs(user: "admin" | "member" | "leaver" | "invited") {
   return {
     storageState: {
       cookies: [
