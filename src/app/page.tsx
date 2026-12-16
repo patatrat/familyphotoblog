@@ -19,7 +19,7 @@ export default async function HomePage({
     _count: { select: { photos: { where: { status: "VISIBLE" as const } } } },
   }
 
-  const [events, drafts, myPending, allTags] = await Promise.all([
+  const [events, drafts, mySubmitted, allTags] = await Promise.all([
     db.event.findMany({
       where: {
         status: "PUBLISHED",
@@ -28,14 +28,18 @@ export default async function HomePage({
       orderBy: { date: "desc" },
       include,
     }),
-    // Admins see all drafts; non-admins see their own PENDING events
+    // Admins see all drafts; non-admins see their own events until they're
+    // published, but not ones an admin has since taken down
     isAdmin
       ? db.event.findMany({ where: { status: "DRAFT" }, orderBy: { date: "desc" }, include })
       : [],
     isAdmin
       ? []
       : db.event.findMany({
-          where: { status: "PENDING", createdBy: session.user.id },
+          where: {
+            createdBy: session.user.id,
+            OR: [{ status: "PENDING" }, { status: "DRAFT", firstPublishedAt: null }],
+          },
           orderBy: { date: "desc" },
           include,
         }),
@@ -46,7 +50,7 @@ export default async function HomePage({
     }),
   ])
 
-  const eventIds = [...events, ...drafts, ...myPending].map((e) => e.id)
+  const eventIds = [...events, ...drafts, ...mySubmitted].map((e) => e.id)
   const [covers, activity] = await Promise.all([
     getEventCovers(eventIds),
     getEventActivity(eventIds),
@@ -103,16 +107,16 @@ export default async function HomePage({
           </section>
         )}
 
-        {myPending.length > 0 && (
+        {mySubmitted.length > 0 && (
           <section className="mb-10">
             <h2 className="text-xs font-semibold uppercase tracking-widest text-zinc-400 dark:text-zinc-500 mb-4">
-              Pending approval
+              Your submitted events
             </h2>
-            <EventGrid covers={covers} activity={activity} events={myPending} isPending />
+            <EventGrid covers={covers} activity={activity} events={mySubmitted} isSubmitted />
           </section>
         )}
 
-        {events.length === 0 && drafts.length === 0 && myPending.length === 0 ? (
+        {events.length === 0 && drafts.length === 0 && mySubmitted.length === 0 ? (
           <p className="text-center text-zinc-400 dark:text-zinc-500 py-20">
             {tag ? `No events tagged "${tag}".` : "No events yet."}
           </p>
@@ -128,6 +132,7 @@ type EventWithTags = {
   id: string
   title: string
   date: Date
+  status: string
   tags: { tag: { id: string; name: string; slug: string } }[]
   _count: { photos: number }
 }
@@ -137,13 +142,13 @@ function EventGrid({
   covers,
   activity,
   isDraft,
-  isPending,
+  isSubmitted,
 }: {
   events: EventWithTags[]
   covers: Map<string, string>
   activity: Map<string, EventActivity>
   isDraft?: boolean
-  isPending?: boolean
+  isSubmitted?: boolean
 }) {
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -152,7 +157,7 @@ function EventGrid({
           key={event.id}
           href={isDraft ? `/events/${event.id}/edit` : `/events/${event.id}`}
           className={`group block bg-white dark:bg-zinc-900 rounded-xl overflow-hidden border transition-colors ${
-            isPending
+            isSubmitted && event.status === "PENDING"
               ? "border-amber-200 dark:border-amber-800 hover:border-amber-300 dark:hover:border-amber-700"
               : "border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700"
           }`}
@@ -178,9 +183,13 @@ function EventGrid({
                 Draft
               </span>
             )}
-            {isPending && (
-              <span className="absolute top-2 left-2 text-xs bg-amber-500/90 text-white px-2 py-0.5 rounded">
-                Pending approval
+            {isSubmitted && (
+              <span
+                className={`absolute top-2 left-2 text-xs text-white px-2 py-0.5 rounded ${
+                  event.status === "PENDING" ? "bg-amber-500/90" : "bg-emerald-700/90"
+                }`}
+              >
+                {event.status === "PENDING" ? "Pending approval" : "Approved, not published yet"}
               </span>
             )}
           </div>
