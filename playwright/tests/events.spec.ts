@@ -133,13 +133,34 @@ test.describe("as a member", () => {
     await expect(page).toHaveURL("/?submitted=event")
 
     const admin = await browser.newPage(signedInAs("admin"))
+    admin.on("dialog", (dialog) => dialog.accept())
     await admin.goto("/admin")
     const request = admin.getByRole("row", { name: title })
     await request.getByRole("button", { name: "Approve" }).click()
     await expect(request).toBeHidden()
     await emailTo("member@example.com", `Thanks for adding "${title}". It's been approved`)
+
+    // Its creator can still find it while it waits to be published
+    const card = page.getByRole("link", { name: title })
+    await page.goto("/")
+    await expect(card).toContainText("Approved, not published yet")
+    await card.click()
+    await expect(page.getByText("Your event has been approved.")).toBeVisible()
+
     await admin.goto("/")
-    await expect(admin.getByRole("link", { name: title })).toBeVisible()
+    await admin.getByRole("link", { name: title }).click()
+    await admin.getByRole("button", { name: "Publish", exact: true }).click()
+    await expect(admin.getByText("Published")).toBeVisible()
+    await page.goto("/")
+    await expect(card).toBeVisible()
+    await expect(card).not.toContainText("Approved")
+
+    // Taking it down hides it from them too
+    await admin.getByRole("button", { name: "Unpublish" }).click()
+    await expect(admin.getByRole("heading", { name: "Edit draft" })).toBeVisible()
+    await page.goto("/")
+    await expect(page.getByRole("link", { name: "Beach day" })).toBeVisible()
+    await expect(card).toBeHidden()
     await admin.close()
   })
 

@@ -139,7 +139,7 @@ Priority scale:
 | E16 | Restrict event visibility to specific users or groups | P4 | |
 | E17 | ✓ Edit event details (title, date, description) by creator after submission | P4 | Creators can edit PENDING events via inline form on event page |
 | E18 | ✓ Unpublish / Delete events | P2 | Admin only; delete cascades photos+blobs |
-| E19 | ✓ Creators can open their own pending event from the home page | P2 | |
+| E19 | ✓ Creators can open their own submitted event from the home page | P2 | While pending, and once approved until it's published |
 | E20 | ✓ Only tell everyone the first time an event is published | P3 | Emails and in-app notifications. `Event.firstPublishedAt`; counts as told even if new event emails were off at the time |
 
 ---

@@ -162,6 +162,12 @@ export default async function EventPage({
           </div>
         )}
 
+        {event.status === "DRAFT" && !event.firstPublishedAt && isCreator && !isAdmin && (
+          <p className="mb-8 p-4 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-900/20 text-sm font-medium text-emerald-700 dark:text-emerald-300">
+            Your event has been approved. Everyone will be able to see it once an admin publishes it.
+          </p>
+        )}
+
         {event.photos.length === 0 ? (
           <p className="text-center text-zinc-400 dark:text-zinc-500 py-20">
             No photos yet.
