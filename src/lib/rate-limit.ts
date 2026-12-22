@@ -1,78 +1,76 @@
 import { headers } from "next/headers"
 import { db } from "./db"
 
-const MAX_EMAIL_ATTEMPTS = 5
-const MAX_IP_ATTEMPTS = 10
-const WINDOW_MS = 15 * 60 * 1000 // 15 minutes
-const CLEANUP_AFTER_MS = 60 * 60 * 1000 // clean up attempts older than 1 hour
+type Limit = { max: number; minutes: number }
 
+const DAY = 24 * 60
+const PER_EMAIL: Limit = { max: 5, minutes: 15 }
+const PER_IP: Limit = { max: 10, minutes: 15 }
+// Every 15 minutes alone would still allow 480 guesses a day at a 6-digit code
+const WRONG_CODES: Limit[] = [{ max: 5, minutes: 15 }, { max: 20, minutes: DAY }]
+// Shared by everyone, as an attacker can keep changing address. High enough that a whole
+// family's typos won't reach it; if someone uses it up, logging in and invites still work.
+const WRONG_PASSPHRASES: Limit[] = [{ max: 100, minutes: DAY }]
+
+const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60 * 1000)
+
+/** Limits login and signup form submissions, per email address and per IP address. */
 export async function checkRateLimit(
   email: string
 ): Promise<{ limited: boolean; message?: string }> {
-  const headersList = await headers()
-  const forwarded = headersList.get("x-forwarded-for")
+  const forwarded = (await headers()).get("x-forwarded-for")
   const ip = forwarded ? forwarded.split(",")[0].trim() : null
 
-  const windowStart = new Date(Date.now() - WINDOW_MS)
+  // Opportunistic cleanup, once no limit looks back that far
+  await db.magicLinkRequest.deleteMany({ where: { createdAt: { lt: minutesAgo(DAY) } } })
 
-  // Opportunistic cleanup of old attempts
-  await db.magicLinkRequest.deleteMany({
-    where: { createdAt: { lt: new Date(Date.now() - CLEANUP_AFTER_MS) } },
-  })
-
-  // Per-email limit
-  const emailCount = await db.magicLinkRequest.count({
-    where: { identifier: email, createdAt: { gte: windowStart } },
-  })
-  if (emailCount >= MAX_EMAIL_ATTEMPTS) {
+  const emailAttempt = await startAttempt(`email:${email}`, [PER_EMAIL])
+  if (!emailAttempt) {
     return {
       limited: true,
       message: "Too many requests for this email. Please wait 15 minutes.",
     }
   }
-
-  // Per-IP limit
-  if (ip) {
-    const ipCount = await db.magicLinkRequest.count({
-      where: { identifier: ip, createdAt: { gte: windowStart } },
-    })
-    if (ipCount >= MAX_IP_ATTEMPTS) {
-      return {
-        limited: true,
-        message: "Too many requests from your network. Please wait 15 minutes.",
-      }
+  if (ip && !(await startAttempt(`ip:${ip}`, [PER_IP]))) {
+    await forgetAttempt(emailAttempt)
+    return {
+      limited: true,
+      message: "Too many requests from your network. Please wait 15 minutes.",
     }
   }
-
-  // Record this attempt
-  await db.magicLinkRequest.createMany({
-    data: [
-      { identifier: email },
-      ...(ip ? [{ identifier: ip }] : []),
-    ],
-  })
-
   return { limited: false }
 }
 
 /** Caps magic link emails per address, however the send was triggered. */
-export const allowMagicLinkSend = (email: string) => allowAttempt(`send:${email}`)
+export const allowMagicLinkSend = async (email: string) =>
+  (await startAttempt(`send:${email}`, [PER_EMAIL])) !== null
 
-/** Caps guesses at the 6-digit login code, which is short enough to guess otherwise. */
-export const allowCodeAttempt = (email: string) => allowAttempt(`code:${email}`)
+/** Null once there have been too many wrong codes. Pass the result to forgetAttempt() if the code is right. */
+export const startCodeAttempt = (email: string) => startAttempt(`code:${email}`, WRONG_CODES)
+
+/** Null once there have been too many wrong passphrases. Pass the result to forgetAttempt() if it's right. */
+export const startPassphraseAttempt = () => startAttempt("passphrase", WRONG_PASSPHRASES)
 
 /**
- * Counted separately from checkRateLimit so a form login isn't counted twice.
- * Records first, then counts, so concurrent requests can't all slip under the limit.
+ * Returns the attempt's id, or null if it's over a limit. Records first, then counts, so
+ * concurrent requests can't all slip under the limit.
  */
-async function allowAttempt(identifier: string): Promise<boolean> {
+async function startAttempt(identifier: string, limits: Limit[]): Promise<string | null> {
   const { id } = await db.magicLinkRequest.create({ data: { identifier } })
-  const count = await db.magicLinkRequest.count({
-    where: { identifier, createdAt: { gte: new Date(Date.now() - WINDOW_MS) } },
-  })
-  if (count <= MAX_EMAIL_ATTEMPTS) return true
+  for (const { max, minutes } of limits) {
+    const count = await db.magicLinkRequest.count({
+      where: { identifier, createdAt: { gte: minutesAgo(minutes) } },
+    })
+    if (count > max) {
+      // Don't let blocked attempts extend the lockout
+      await forgetAttempt(id)
+      return null
+    }
+  }
+  return id
+}
 
-  // Don't let blocked attempts extend the lockout
+/** Stop an attempt from counting towards its limit. */
+export async function forgetAttempt(id: string): Promise<void> {
   await db.magicLinkRequest.deleteMany({ where: { id } })
-  return false
 }
