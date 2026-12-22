@@ -153,13 +153,29 @@ Daily backups run via `.github/workflows/backup.yml` at 01:00 UTC:
 
 | Secret | Value |
 |--------|-------|
-| `BACKUP_DATABASE_DIRECT_URL` | Neon direct (non-pooler) connection string |
+| `BACKUP_DATABASE_DIRECT_URL` | Neon direct (non-pooler) connection string for the read-only `backup_reader` login (see below) |
 | `BLOB_READ_WRITE_TOKEN` | Vercel Blob token (already set for CI) |
 | `BACKUP_S3_BUCKET` | S3 bucket name |
 | `BACKUP_AWS_ACCESS_KEY_ID` | AWS IAM key with `s3:PutObject`, `s3:GetObject`, `s3:ListBucket` on the backup bucket, and `s3:DeleteObject` on `blobs/*` only |
 | `BACKUP_AWS_SECRET_ACCESS_KEY` | AWS IAM secret |
 | `BACKUP_AWS_REGION` | AWS region, e.g. `ap-southeast-2` |
 | `BACKUP_HEALTHCHECK_URL` | Healthchecks.io ping URL. Set the check to a 1 day period with 12 hours grace, as GitHub often starts scheduled runs hours late |
+
+### Read-only database login
+
+Backups use their own login, so a leaked secret can't change or delete anything. Create it in Neon's SQL Editor, as roles added with Neon's "Add role" button can also change data. Do this again after restoring into a new database.
+
+```sql
+CREATE ROLE backup_reader WITH LOGIN PASSWORD 'PASSWORD'; -- openssl rand -hex 24
+GRANT USAGE ON SCHEMA public TO backup_reader;
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO backup_reader;
+GRANT SELECT ON ALL SEQUENCES IN SCHEMA public TO backup_reader;
+-- Tables added later
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO backup_reader;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON SEQUENCES TO backup_reader;
+```
+
+The daily backup shows a warning if its login can change data.
 
 ### Required S3 lifecycle rules
 

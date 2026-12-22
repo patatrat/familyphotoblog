@@ -53,6 +53,15 @@ jobs:
             "s3://${BACKUP_S3_BUCKET}/db/photos-${DATE}.dump" \
             --storage-class STANDARD_IA
           echo "DB backup complete: photos-${DATE}.dump ($(stat -c %s "$DUMP") bytes)"
+
+          # Only a warning: a backup with the wrong login beats no backup
+          CAN_CHANGE=$(psql "$DATABASE_DIRECT_URL" --no-password -XAtc \
+            "SELECT bool_or(has_table_privilege(oid, 'INSERT, UPDATE, DELETE, TRUNCATE')) FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind = 'r'")
+          if [ "$CAN_CHANGE" = "f" ]; then
+            echo "Database login is read-only"
+          else
+            echo "::warning::The backup's database login can change data. Use backup_reader: see README."
+          fi
         env:
           DATABASE_DIRECT_URL: ${{ secrets.BACKUP_DATABASE_DIRECT_URL }}
           BACKUP_S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
