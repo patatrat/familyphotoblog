@@ -113,7 +113,7 @@ Priority scale:
 | A12 | ✓ Assign moderator role | P3 | Admin only |
 | A13 | ✓ Invite people by email, one or many, with a message that can be edited | P4 | Admin → Invite people. Sets up an approved account and emails a 14-day login link, so no passphrase or approval. Inviting again resends to anyone who hasn't joined. Nobody gets emails or notifications until they've logged in once: use `HAS_JOINED` (`src/lib/members.ts`) to pick recipients |
 | A14 | Remove user's ability to comment | P4 | Soft mute. `User.canComment` exists but nothing checks it |
-| A15 | ✓ 6-digit code in the login email, as well as the link | P2 | `src/lib/login-link.ts`. Lasts 15 minutes; 5 guesses per address every 15 minutes |
+| A15 | ✓ 6-digit code in the login email, as well as the link | P2 | `src/lib/login-link.ts`. Lasts 15 minutes; 5 wrong guesses per address every 15 minutes, 20 a day |
 
 ---
 
@@ -249,7 +249,7 @@ Priority scale:
 | SE7 | ✓ Auth.js magic-link guard — sendVerificationRequest checks user exists | P1 | Prevents email spam via POST /api/auth/signin/nodemailer |
 | SE8 | ✓ Generic error responses from upload route | P1 | Prevents Prisma/Blob schema leakage via error messages |
 | SE9 | ✓ Photo removal action validates event is PUBLISHED | P1 | Prevents hiding photos from draft events or re-hiding after restore |
-| SE10 | ✓ Signup rate-limited before passphrase check; constant-time compare | P1 | Failed passphrase guesses count against the rate limit (brute-force protection) |
+| SE10 | ✓ Signup rate-limited before passphrase check; constant-time compare | P1 | Also 100 wrong passphrases a day in total, from anywhere. Limits record an attempt before counting, so many at once can't slip through (`src/lib/rate-limit.ts`) |
 | SE11 | ✓ Comments/reactions validate photo+event status; emoji allowlist; mention IDs verified | P2 | Non-admins can only interact with VISIBLE photos on PUBLISHED events |
 | SE12 | ✓ CSP drops 'unsafe-eval' in production | P2 | Only emitted in development (Next.js fast-refresh needs it) |
 | SE13 | ✓ Session token never returned to browser JS | P1 | Session callback returns an explicit field list; never spread the raw session row |

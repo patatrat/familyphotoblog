@@ -6,7 +6,7 @@ import { redirect } from "next/navigation"
 import { signIn, signOut } from "@/auth"
 import { db } from "@/lib/db"
 import { createLoginLink, redeemLoginCode } from "@/lib/login-link"
-import { allowCodeAttempt, checkRateLimit } from "@/lib/rate-limit"
+import { checkRateLimit, forgetAttempt, startCodeAttempt, startPassphraseAttempt } from "@/lib/rate-limit"
 import { getSettings } from "@/lib/settings"
 
 // Constant-time comparison via fixed-length digests (timingSafeEqual requires equal lengths)
@@ -47,12 +47,14 @@ export async function verifyCodeAction(
 
   if (!email) return { error: "That took too long. Please enter your email again." }
   if (code.length !== 6) return { error: "Enter the 6-digit code from the email." }
-  if (!(await allowCodeAttempt(email))) {
-    return { error: "Too many tries. Use the link in the email, or wait 15 minutes." }
+  const attempt = await startCodeAttempt(email)
+  if (!attempt) {
+    return { error: "Too many tries. Use the link in the email, or try again later." }
   }
   if (!(await redeemLoginCode(email, code))) {
     return { error: "That code is wrong or has expired. Use the one in the latest email." }
   }
+  await forgetAttempt(attempt)
   return { link: await createLoginLink(email, 60 * 1000) }
 }
 
@@ -88,19 +90,24 @@ export async function signupAction(
   if (!email) return { error: "Email is required." }
   if (!passphrase) return { error: "Family passphrase is required." }
 
+  const settings = await getSettings()
+  if (!settings.signupsEnabled) {
+    return { error: "Signups are currently closed." }
+  }
+
   // Rate limit BEFORE the passphrase check so failed guesses count against
   // the limit — otherwise the passphrase could be brute-forced without bound
   const { limited, message } = await checkRateLimit(email)
   if (limited) return { error: message }
 
+  const attempt = await startPassphraseAttempt()
+  if (!attempt) {
+    return { error: "Signing up is paused after too many wrong passphrases. Try again tomorrow, or ask us for an invite." }
+  }
   if (!passphraseMatches(passphrase)) {
     return { error: "Incorrect family passphrase." }
   }
-
-  const settings = await getSettings()
-  if (!settings.signupsEnabled) {
-    return { error: "Signups are currently closed." }
-  }
+  await forgetAttempt(attempt)
 
   const existing = await db.user.findUnique({ where: { email } })
   if (existing) {
