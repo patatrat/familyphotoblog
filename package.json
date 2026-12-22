@@ -15,7 +15,6 @@
     "seed": "tsx prisma/seed.ts"
   },
   "overrides": {
-    "@hono/node-server": "^1.19.13",
     "next-auth": {
       "nodemailer": "$nodemailer"
     },
@@ -24,6 +23,9 @@
     },
     "@prisma/config": {
       "effect": "^3.22.1"
+    },
+    "prisma": {
+      "mysql2": "^3.27.0"
     },
     "@vercel/cli-config": {
       "zod": "^4.6.6"

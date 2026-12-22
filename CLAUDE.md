@@ -300,7 +300,7 @@ Priority scale:
 | IN19 | ✓ Old DB dumps expire in S3 after 90 days | P3 | Dumps contain personal data and login sessions. S3 lifecycle rule, see README |
 | IN20 | Separate database for previews | P4 | Decided against for now (December 2026): tried before and not used. Revisit if testing on the live site causes problems |
 | IN21 | ✓ Run Playwright in CI | P3 | "Browser tests" job in `ci.yml`. The old tests had stopped running (login setup wasn't connected) and skipped themselves without events, so they were rewritten |
-| IN22 | Remove leftover config | P4 | The `@hono/node-server` override (no longer installed) |
+| IN22 | ✓ Remove leftover config | P4 | The `@hono/node-server` override (no longer installed) |
 | IN23 | ✓ Remove deleted photos from the S3 backup after 30 days | P3 | Daily backup moves them to `deleted/`, which an S3 lifecycle rule empties |
 | IN24 | Convert existing photos to WebP | P4 | Photos uploaded before the WebP change are still JPEG. `scripts/convert-to-webp.mjs` deletes the old files, so run its `--dry-run` and test it first |
 
@@ -494,6 +494,7 @@ Last reviewed 15 December 2026. Site is live and healthy. The original P1 and P2
 - `nodemailer` 10 for `next-auth` and `@auth/core`, which officially accept only 7 or 8. Safe here because `src/auth.ts` and `src/lib/email.ts` send every email themselves, so Auth.js's own nodemailer code never runs
 - `zod` for `@vercel/cli-config` (via `@vercel/blob`)
 - `effect` for `@prisma/config` (Prisma CLI). After changing it, check that `prisma migrate deploy` still runs: production builds depend on it
+- `mysql2` for `prisma` (Prisma CLI), which pins an exact version. Never used here, as the site runs on Postgres
 
 ### Remaining work
 In suggested order:
